@@ -84,9 +84,21 @@ h1 small{font:400 .8rem system-ui,sans-serif;color:#4b5b5a;margin-left:.3rem}
 .rb span{display:flex;flex-direction:column;align-items:center;justify-content:center;width:120px;padding:.25rem .3rem;background:#fff;border:2px solid var(--loire);border-radius:10px;font-size:.75rem;line-height:1.15;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.2);cursor:pointer}
 .rb b{font-size:1rem;color:var(--loire)}
 </style>
+<style>#about{margin:0 0 .3rem}</style>
+<style>
+header{background:var(--hbg,#fff);color:var(--hfg,var(--ink))}
+h1{color:var(--hfg,var(--loire))}
+h1 small{color:inherit;opacity:.8}
+header>*{position:relative;z-index:1}
+header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+#deco span{position:absolute;top:-30%;opacity:0;animation:fall linear infinite}
+@keyframes fall{0%{top:-30%;opacity:0;transform:rotate(0)}12%{opacity:.85}100%{top:105%;opacity:0;transform:rotate(300deg)}}
+@media (prefers-reduced-motion:reduce){#deco span{animation:none;top:35%;opacity:.5}}
+</style>
 </head>
 <body>
 <header>
+  <div id="deco" aria-hidden="true"></div>
   <h1>ACTIFF <small>Carte des événements</small></h1>
   <div class="filters">
     <div class="combo"><input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list" autocomplete="off" placeholder="Commune ou titre…" aria-label="Rechercher une commune ou un événement"><ul id="sugg" role="listbox" hidden></ul></div>
@@ -111,6 +123,7 @@ h1 small{font:400 .8rem system-ui,sans-serif;color:#4b5b5a;margin-left:.3rem}
   <div id="map"></div>
 </main>
 <footer>
+  <p id="about">ACTIFF recense les événements à venir partout en France (marchés, concerts, spectacles, fêtes, sorties) à partir des données ouvertes DATAtourisme et des propositions des visiteurs. Choisissez une région sur la carte ou cherchez une commune.</p>
   Données : DATAtourisme, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte 2.0</a>.
   Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a>
   <!--COMMUNES--><!--/COMMUNES-->
@@ -120,7 +133,7 @@ h1 small{font:400 .8rem system-ui,sans-serif;color:#4b5b5a;margin-left:.3rem}
     <h2>Proposer un événement</h2>
     <p class="small">Votre proposition est contrôlée automatiquement, puis publiée avec la mention « proposé par un visiteur, non vérifié ». Elle peut être masquée si elle est signalée. N’indiquez aucune donnée personnelle.</p>
     <label for="f-title">Titre *</label><input id="f-title" name="title" required minlength="5" maxlength="100">
-    <div class="row"><div><label for="f-loc">Commune *</label><input id="f-loc" name="locality" required maxlength="60" list="dl-communes" autocomplete="off"><datalist id="dl-communes"></datalist></div>
+    <div class="row"><div><label for="f-loc">Commune *</label><input id="f-loc" name="locality" required maxlength="60" placeholder="Tapez puis choisissez dans la liste" list="dl-communes" autocomplete="off"><datalist id="dl-communes"></datalist></div>
     <div><label for="f-cat">Catégorie</label><select id="f-cat" name="category"><option>Fête et animation</option><option>Marché et foire</option><option>Concert et musique</option><option>Spectacle</option><option>Exposition et culture</option><option>Sport et nature</option><option>Gastronomie</option><option>Festival</option><option>Autre</option></select></div></div>
     <label for="f-addr">Adresse ou lieu (facultatif)</label><input id="f-addr" name="address" maxlength="120" placeholder="ex. Salle des fêtes, rue de la Mairie">
     <div class="row"><div><label for="f-ds">Date *</label><input id="f-ds" name="date_start" type="date" required></div>
@@ -147,6 +160,54 @@ const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toL
 const httpOnly = u => /^https?:\/\//i.test(u || "") ? u : "";
 const km = (a, b) => { const r = x => x * Math.PI / 180, h = Math.sin(r(b[0]-a[0])/2)**2 + Math.cos(r(a[0]))*Math.cos(r(b[0]))*Math.sin(r(b[1]-a[1])/2)**2; return 12742 * Math.asin(Math.sqrt(h)); };
 
+const THEMES = {
+  hiver: {e: ["❄️", "☃️", "❄️"], bg: "linear-gradient(90deg,#e8f1fb,#f7fbff)", fg: "#12385c", ac: "#2b6cb0"},
+  valentin: {e: ["❤️", "💘", "💕"], bg: "linear-gradient(90deg,#ffe3ec,#fff5f8)", fg: "#7a1237", ac: "#c2185b"},
+  printemps: {e: ["🌸", "🌷", "🐝"], bg: "linear-gradient(90deg,#e7f5e1,#fffbe8)", fg: "#1f4d2b", ac: "#2f855a"},
+  paques: {e: ["🐣", "🥚", "🐰"], bg: "linear-gradient(90deg,#fff3c4,#e7f5e1)", fg: "#4a3b00", ac: "#8a5a12"},
+  fete_musique: {e: ["🎶", "🎸", "🥁"], bg: "linear-gradient(90deg,#efe3ff,#ffe3f1)", fg: "#3b1a6b", ac: "#6b46c1"},
+  ete: {e: ["☀️", "🏖️", "🍦"], bg: "linear-gradient(90deg,#fff1c2,#ffe0b0)", fg: "#5a2d00", ac: "#b54a12"},
+  quatorze_juillet: {e: ["🎆", "🇫🇷", "🎇"], bg: "linear-gradient(90deg,#dbe8ff,#ffffff,#ffe0e0)", fg: "#0b2a66", ac: "#1d4ed8"},
+  automne: {e: ["🍂", "🍁", "🍄"], bg: "linear-gradient(90deg,#fde9d3,#f6e3c4)", fg: "#5a2a0a", ac: "#b45309"},
+  halloween: {e: ["🎃", "👻", "🦇"], bg: "linear-gradient(90deg,#2a1636,#4a2a07)", fg: "#ffffff", ac: "#c2410c"},
+  noel: {e: ["🎄", "⛄", "🎁"], bg: "linear-gradient(90deg,#7f1d1d,#14532d)", fg: "#ffffff", ac: "#b91c1c"},
+  nouvel_an: {e: ["🎆", "🥂", "✨"], bg: "linear-gradient(90deg,#1e1b4b,#3b2a7a)", fg: "#ffffff", ac: "#5b21b6"}
+};
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+    h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451),
+    n = h + l - 7 * m + 114;
+  return new Date(y, Math.floor(n / 31) - 1, (n % 31) + 1);
+}
+function themeFor(d) {
+  const md = (d.getMonth() + 1) * 100 + d.getDate(), within = (a, b) => a <= b ? md >= a && md <= b : md >= a || md <= b;
+  const day = 864e5, t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), E = easter(d.getFullYear()).getTime();
+  if (within(1227, 103)) return "nouvel_an";
+  if (within(1210, 1226)) return "noel";
+  if (within(1020, 1101)) return "halloween";
+  if (within(708, 714)) return "quatorze_juillet";
+  if (within(618, 621)) return "fete_musique";
+  if (t >= E - 8 * day && t <= E + day) return "paques";
+  if (within(207, 214)) return "valentin";
+  if (within(1221, 319)) return "hiver";
+  if (within(320, 620)) return "printemps";
+  if (within(621, 922)) return "ete";
+  return "automne";
+}
+function applyTheme(id) {
+  const t = THEMES[id] || THEMES.automne, r = document.documentElement.style;
+  r.setProperty("--loire", t.ac); r.setProperty("--hbg", t.bg); r.setProperty("--hfg", t.fg);
+  const deco = $("deco"); deco.innerHTML = "";
+  for (let i = 0; i < 14; i++) {
+    const s = document.createElement("span");
+    s.textContent = t.e[i % t.e.length];
+    s.style.cssText = `left:${(i * 7.3 + (i % 3) * 2) % 96}%;font-size:${0.9 + (i % 4) * 0.25}rem;animation-duration:${9 + (i % 5) * 2.2}s;animation-delay:${-(i * 1.7)}s`;
+    deco.appendChild(s);
+  }
+  document.documentElement.dataset.theme = id;
+}
+applyTheme(new URLSearchParams(location.search).get("theme") || themeFor(new Date()));
+
 const SB_URL = "https://tvuxgyweuecdkbhfdduq.supabase.co", SB_KEY = "sb_publishable_PNxoKVYUvO7TiDY4EyB_8A_OFgztynM", FN_URL = SB_URL + "/functions/v1/super-responder", TS_SITEKEY = "0x4AAAAAAF4mxkkqaTwBX9iN";
 const MIN_ZOOM = 7, LIMIT = 1000, STALE_DAYS = 7;
 const CATS = ["Festival", "Concert et musique", "Marché et foire", "Spectacle", "Exposition et culture", "Sport et nature", "Gastronomie", "Fête et animation", "Autre"];
@@ -166,20 +227,20 @@ Object.keys(REGION_VIEW).forEach(r => { const o = document.createElement("option
 function flyRegion(r) { const [lat, lon, z] = REGION_VIEW[r]; map.setView([lat, lon], z); }
 async function showRegions() {
   if (!regionCounts) {
-    try { regionCounts = Object.fromEntries((await rpc("region_counts", {})).map(r => [r.region, r.n])); } catch (_) { regionCounts = {}; }
+    try { regionCounts = Object.fromEntries((await rpc("region_counts", {})).map(r => [r.region, r.n])); } catch (_) { regionCounts = null; }
   }
   if (map.getZoom() >= MIN_ZOOM) return;
   regionLayer.clearLayers();
-  const list = Object.entries(regionCounts).filter(([r]) => REGION_VIEW[r]).sort((a, b) => b[1] - a[1]);
+  const list = regionCounts ? Object.entries(regionCounts).filter(([r]) => REGION_VIEW[r]).sort((a, b) => b[1] - a[1]) : Object.keys(REGION_VIEW).filter(r => r !== "Touraine").map(r => [r, null]);
   $("ctx").innerHTML = ""; $("list").innerHTML = "";
   $("count").textContent = list.length ? "Choisissez une région ou zoomez sur la carte" : "Aucun événement pour le moment.";
   for (const [r, n] of list) {
-    const [lat, lon] = REGION_VIEW[r], txt = n.toLocaleString("fr-FR") + " événement" + (n > 1 ? "s" : "");
+    const [lat, lon] = REGION_VIEW[r], txt = n == null ? "" : n.toLocaleString("fr-FR") + " événement" + (n > 1 ? "s" : "");
     if (lon > -6 && lon < 11 && lat > 41 && lat < 52)
-      L.marker([lat, lon], {icon: L.divIcon({className: "rb", html: `<span>${esc(r)}<b>${txt}</b></span>`, iconSize: [120, 44]})}).on("click", () => flyRegion(r)).addTo(regionLayer);
+      L.marker([lat, lon], {icon: L.divIcon({className: "rb", html: `<span>${esc(r)}${txt ? `<b>${txt}</b>` : ""}</span>`, iconSize: [120, 44]})}).on("click", () => flyRegion(r)).addTo(regionLayer);
     const li = document.createElement("li"), b = document.createElement("button");
     b.type = "button"; b.className = "card"; b.style.setProperty("--c", "#1f6f78");
-    b.innerHTML = `<span class="body"><span class="t">${esc(r)}</span><span class="m">${txt} à venir</span></span>`;
+    b.innerHTML = `<span class="body"><span class="t">${esc(r)}</span><span class="m">${txt ? txt + " à venir" : "Voir les événements"}</span></span>`;
     b.addEventListener("click", () => flyRegion(r)); li.appendChild(b); $("list").appendChild(li);
   }
   regionLayer.addTo(map);
@@ -415,16 +476,31 @@ $("add").addEventListener("click", () => {
   else if (!window.turnstile) fmsg.textContent = "Le test anti-robot n’a pas pu se charger. Rechargez la page.";
 });
 $("cancel").addEventListener("click", () => dlg.close());
-$("f-loc").addEventListener("input", async () => {
-  const v = norm($("f-loc").value); if (v.length < 2) return;
-  try { const rows = await rpc("search_communes", {q: v}); $("dl-communes").innerHTML = rows.map(c => `<option value="${esc(c.name)}">`).join(""); } catch (_) {}
+const geoMap = new Map(); let geoTimer = null;
+$("f-loc").addEventListener("input", () => {
+  clearTimeout(geoTimer);
+  const v = $("f-loc").value.trim();
+  if (v.length < 2 || geoMap.has(v)) return;
+  geoTimer = setTimeout(async () => {
+    try {
+      const r = await fetch("https://geo.api.gouv.fr/communes?" + new URLSearchParams({nom: v, fields: "nom,code,departement", boost: "population", limit: "8"}));
+      if (!r.ok) return;
+      const rows = await r.json();
+      geoMap.clear();
+      $("dl-communes").innerHTML = rows.map(c => { const label = `${c.nom} (${c.departement ? c.departement.code : c.code.slice(0, 2)})`; geoMap.set(label, c); return `<option value="${esc(label)}">`; }).join("");
+    } catch (_) {}
+  }, 200);
 });
 form.addEventListener("submit", async ev => {
   ev.preventDefault();
   if (!tsToken) { fmsg.textContent = "Validez d’abord le test anti-robot."; return; }
+  const commune = geoMap.get($("f-loc").value.trim());
+  if (!commune) { fmsg.textContent = "Choisissez votre commune dans la liste proposée."; return; }
+  const event = Object.fromEntries(new FormData(form).entries());
+  event.insee = commune.code; event.locality = commune.nom;
   $("send").disabled = true; fmsg.textContent = "Envoi en cours…";
   try {
-    const d = await post({action: "submit", token: tsToken, event: Object.fromEntries(new FormData(form).entries())});
+    const d = await post({action: "submit", token: tsToken, event});
     fmsg.textContent = d.message || "Merci !"; form.reset();
     setTimeout(() => { dlg.close(); fetchZone(true); }, 1500);
   } catch (e) { fmsg.textContent = e.message; }
