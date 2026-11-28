@@ -5,6 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ACTIFF – Carte des événements en France</title>
 <meta name="description" content="Trouvez les événements près de chez vous partout en France : marchés, concerts, spectacles, fêtes. Carte interactive ACTIFF, par région, commune et date.">
+<meta name="application-name" content="ACTIFF">
+<link rel="canonical" href="https://clopesfortes.github.io/carte-touraine/">
+<meta property="og:site_name" content="ACTIFF">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="ACTIFF – Carte des événements en France">
+<meta property="og:description" content="Trouvez les événements près de chez vous partout en France : marchés, concerts, spectacles, fêtes. Carte interactive ACTIFF, par région, commune et date.">
+<meta property="og:url" content="https://clopesfortes.github.io/carte-touraine/">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "ACTIFF", "alternateName": ["ACTIFF carte des événements", "ACTIFF événements"], "url": "https://clopesfortes.github.io/carte-touraine/", "inLanguage": "fr"}</script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
@@ -95,6 +105,24 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
 @keyframes fall{0%{top:-30%;opacity:0;transform:rotate(0)}12%{opacity:.85}100%{top:105%;opacity:0;transform:rotate(300deg)}}
 @media (prefers-reduced-motion:reduce){#deco span{animation:none;top:35%;opacity:.5}}
 </style>
+<style>
+#welcome{border:0;border-radius:14px;padding:0;width:min(460px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.35);color:var(--ink)}
+#welcome::backdrop{background:rgba(20,30,30,.45)}
+#welcome .wbox{position:relative;padding:1.3rem 1.5rem}
+#welcome h2{margin:0 2rem .4rem 0;font:700 1.35rem Georgia,serif;color:var(--loire)}
+#welcome p{margin:.3rem 0}
+#welcome ul{margin:.6rem 0 1rem;padding-left:1.1rem}
+#welcome li{margin:.25rem 0}
+#welcome .x{position:absolute;top:.4rem;right:.5rem;border:0;background:none;font-size:1.7rem;line-height:1;cursor:pointer;color:#4b5b5a;padding:.2rem .6rem}
+#welcome .go{cursor:pointer}
+@media (max-width:800px){
+  #welcome{position:fixed;inset:auto 0 0 0;margin:0;width:auto;border-radius:14px 14px 0 0;z-index:2000}
+  #welcome .wbox{padding:.8rem 1rem}
+  #welcome h2{font-size:1.05rem}
+  #welcome ul{display:none}
+  #welcome .go{margin-top:.5rem}
+}
+</style>
 </head>
 <body>
 <header>
@@ -125,7 +153,7 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
 <footer>
   <p id="about">ACTIFF recense les événements à venir partout en France (marchés, concerts, spectacles, fêtes, sorties) à partir des données ouvertes DATAtourisme et des propositions des visiteurs. Choisissez une région sur la carte ou cherchez une commune.</p>
   Données : DATAtourisme, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte 2.0</a>.
-  Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a>
+  Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a> · <a href="#" id="about-link">À propos</a>
   <!--COMMUNES--><!--/COMMUNES-->
 </footer>
 <dialog id="dlg">
@@ -146,6 +174,19 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
     <div id="fmsg" role="status"></div>
     <div class="row"><button class="near" id="send" type="submit">Envoyer</button><button class="rep" id="cancel" type="button">Annuler</button></div>
   </form>
+</dialog>
+<dialog id="welcome" aria-labelledby="w-title">
+  <div class="wbox">
+    <button type="button" class="x" id="w-x" aria-label="Fermer">×</button>
+    <h2 id="w-title">Bienvenue sur ACTIFF</h2>
+    <p>La carte des événements près de chez vous, partout en France : marchés, concerts, spectacles, fêtes, sorties.</p>
+    <ul>
+      <li>Choisissez une région ou une commune, ou cliquez sur « Autour de moi ».</li>
+      <li>Filtrez par date ou par catégorie.</li>
+      <li>Un événement manque ? Ajoutez-le en 1 minute avec « Proposer un événement ».</li>
+    </ul>
+    <button type="button" class="near go" id="w-go">Voir la carte</button>
+  </div>
 </dialog>
 <noscript>Cette carte nécessite JavaScript.</noscript>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
@@ -513,6 +554,23 @@ document.addEventListener("click", async ev => {
   catch (_) { b.textContent = "Échec, réessayez"; b.disabled = false; }
 });
 ["period", "cat", "radius"].forEach(id => $(id).addEventListener("change", () => (id === "radius" ? render() : fetchZone(true))));
+
+// --- Fenêtre d'accueil : une seule fois, fermable facilement, rouvrable via « À propos » ---
+const welcome = $("welcome");
+const rememberWelcome = () => { try { localStorage.setItem("actiff_welcome", "1"); } catch (_) {} };
+function openWelcome() {
+  if (welcome.open) return;
+  if (window.innerWidth > 800) welcome.showModal(); else welcome.show();
+  $("w-go").focus();
+}
+function closeWelcome() { if (welcome.open) welcome.close(); rememberWelcome(); }
+$("w-go").addEventListener("click", closeWelcome);
+$("w-x").addEventListener("click", closeWelcome);
+welcome.addEventListener("click", ev => { if (ev.target === welcome) closeWelcome(); });
+welcome.addEventListener("cancel", rememberWelcome);
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && welcome.open) closeWelcome(); });
+$("about-link").addEventListener("click", ev => { ev.preventDefault(); openWelcome(); });
+try { if (!localStorage.getItem("actiff_welcome")) openWelcome(); } catch (_) { openWelcome(); }
 
 (async () => { if (!(await applyHash())) fetchZone(true); })();
 </script>
