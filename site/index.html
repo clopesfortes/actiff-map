@@ -6,6 +6,16 @@
 <title>ACTIFF – Carte des événements en France</title>
 <meta name="description" content="Trouvez les événements près de chez vous partout en France : marchés, concerts, spectacles, fêtes. Carte interactive ACTIFF, par région, commune et date.">
 <meta name="application-name" content="ACTIFF">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f6f78">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ACTIFF">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta property="og:image" content="https://clopesfortes.github.io/carte-touraine/icons/icon-512.png">
 <link rel="canonical" href="https://clopesfortes.github.io/carte-touraine/">
 <meta property="og:site_name" content="ACTIFF">
 <meta property="og:type" content="website">
@@ -246,6 +256,7 @@ function applyTheme(id) {
     deco.appendChild(s);
   }
   document.documentElement.dataset.theme = id;
+  const tc = document.querySelector('meta[name="theme-color"]'); if (tc) tc.setAttribute("content", t.ac);
 }
 applyTheme(new URLSearchParams(location.search).get("theme") || themeFor(new Date()));
 
@@ -366,7 +377,7 @@ async function fetchZone(force) {
       features = data.features || []; fallback = true; note("");
       if (data.generated_at) $("updated").textContent = "Mis à jour le " + new Date(data.generated_at).toLocaleDateString("fr-FR") + ".";
       render();
-    } catch (__) { note("Les événements n’ont pas pu être chargés. Réessayez plus tard."); }
+    } catch (__) { note(navigator.onLine === false ? "Pas de connexion internet : reconnectez-vous pour voir les événements." : "Les événements n’ont pas pu être chargés. Réessayez plus tard."); }
   }
 }
 
@@ -571,6 +582,9 @@ welcome.addEventListener("cancel", rememberWelcome);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && welcome.open) closeWelcome(); });
 $("about-link").addEventListener("click", ev => { ev.preventDefault(); openWelcome(); });
 try { if (!localStorage.getItem("actiff_welcome")) openWelcome(); } catch (_) { openWelcome(); }
+
+if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+window.addEventListener("online", () => fetchZone(true));
 
 (async () => { if (!(await applyHash())) fetchZone(true); })();
 </script>
