@@ -19,6 +19,8 @@ from normalize import normalize
 
 OUTPUT = config.ROOT / "site" / "events.geojson"
 MAX_GEOJSON = 5000   # au-delà, le fichier de secours n'est plus produit
+KEEP_PAST_DAYS = 7      # événements officiels : supprimés 7 jours après leur fin
+KEEP_VISITOR_DAYS = 30  # propositions de visiteurs : supprimées 30 jours après leur fin
 STALE_DAYS = 10      # un événement non revu depuis ce délai n'est plus publié sur les pages
 
 
@@ -107,6 +109,17 @@ def run_openagenda(cfg, supabase, now):
         print(f"ATTENTION : contrôle des doublons impossible ({type(error).__name__} : {error})")
 
 
+def purge_old(supabase):
+    """Nettoyage nocturne : la base ne garde que l'utile (reste sous la limite gratuite de Supabase)."""
+    try:
+        today = date.today()
+        n1 = sb.purge_past(*supabase, ["DATAtourisme", "OpenAgenda"], (today - timedelta(days=KEEP_PAST_DAYS)).isoformat())
+        n2 = sb.purge_past(*supabase, ["Visiteur"], (today - timedelta(days=KEEP_VISITOR_DAYS)).isoformat())
+        print(f"Nettoyage : {n1} événements officiels et {n2} propositions de visiteurs terminés supprimés.")
+    except Exception as error:  # noqa: BLE001 - ne bloque jamais la collecte
+        print(f"ATTENTION : nettoyage impossible ({type(error).__name__} : {error})")
+
+
 def to_feature(row):
     props = {k: (row.get(k) or "") for k in ("id", "title", "locality", "description", "image", "url", "category", "department", "region")}
     props["dates"] = row["dates"]
@@ -152,6 +165,9 @@ def main():
 
     if supabase:
         run_openagenda(cfg, supabase, now)
+
+    if supabase and done > 0:
+        purge_old(supabase)
 
     if done == 0:
         sys.exit("ERREUR : aucun département n'a pu être collecté, le site n'est pas modifié.")

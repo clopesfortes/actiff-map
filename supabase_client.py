@@ -72,3 +72,22 @@ def patch_events(url, key, ids, body, chunk=80):
     for start in range(0, len(ids), chunk):
         group = ",".join('"' + str(i).replace('"', "") + '"' for i in ids[start:start + chunk])
         _call(url, key, f"events?id=in.({quote(group)})", "PATCH", body, prefer="return=minimal")
+
+
+def purge_past(url, key, sources, before, max_rows=20000):
+    """Supprime les fiches des sources données dont la dernière date est antérieure à `before` (AAAA-MM-JJ).
+    Par paquets, avec un plafond par nuit. Retourne le nombre de fiches supprimées."""
+    names = ",".join(sources)
+    removed = 0
+    while removed < max_rows:
+        rows = _call(url, key, f"events?select=id&source=in.({quote(names)})&last_end=lt.{before}&order=id.asc&limit=1000") or []
+        if not rows:
+            break
+        ids = [r["id"] for r in rows]
+        for start in range(0, len(ids), 80):
+            group = ",".join('"' + str(i).replace('"', "") + '"' for i in ids[start:start + 80])
+            _call(url, key, f"events?id=in.({quote(group)})", "DELETE", prefer="return=minimal")
+        removed += len(ids)
+        if len(rows) < 1000:
+            break
+    return removed
