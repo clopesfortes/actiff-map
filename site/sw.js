@@ -1,6 +1,6 @@
 // Service worker ACTIFF : rend le site installable et ouvrable même sans connexion.
 // Il ne met jamais en cache les données (Supabase) ni les tuiles de la carte.
-const VERSION = "actiff-v1";
+const VERSION = "actiff-v2";
 const SHELL = ["./", "mentions.html", "manifest.json", "icons/icon-192.png"];
 const LIBS = [
   "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css",
@@ -13,8 +13,7 @@ const remember = (req, res) => { if (res && res.ok) { const copy = res.clone(); 
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(async c => {
-    await c.addAll(SHELL);
-    await Promise.all(LIBS.map(u => c.add(u).catch(() => {})));
+    await Promise.all(SHELL.concat(LIBS).map(u => c.add(u).catch(() => {})));
   }).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {

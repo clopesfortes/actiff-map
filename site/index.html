@@ -133,6 +133,15 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
   #welcome .go{margin-top:.5rem}
 }
 </style>
+<style>
+#installhelp{border:0;border-radius:14px;padding:0;width:min(440px,92vw);box-shadow:0 12px 40px rgba(0,0,0,.35);color:var(--ink)}
+#installhelp::backdrop{background:rgba(20,30,30,.45)}
+#installhelp .wbox{position:relative;padding:1.3rem 1.5rem}
+#installhelp h2{margin:0 2rem .5rem 0;font:700 1.3rem Georgia,serif;color:var(--loire)}
+#installhelp ol{margin:.3rem 0 1rem;padding-left:1.2rem}#installhelp li{margin:.35rem 0}#installhelp p{margin:.3rem 0 1rem}
+#installhelp .x{position:absolute;top:.4rem;right:.5rem;border:0;background:none;font-size:1.7rem;line-height:1;cursor:pointer;color:#4b5b5a;padding:.2rem .6rem}
+#installhelp .go{cursor:pointer}
+</style>
 </head>
 <body>
 <header>
@@ -151,6 +160,7 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
     <select id="cat" aria-label="Catégorie"><option value="">Toutes catégories</option></select>
     <button class="near" id="near" type="button">Autour de moi</button>
     <button class="near" id="add" type="button">Proposer un événement</button>
+    <button class="near" id="install" type="button" hidden>📲 Installer l’application</button>
     <select id="radius" aria-label="Distance" hidden>
       <option value="0">Toute distance</option><option value="5">5 km</option><option value="10" selected>10 km</option><option value="25">25 km</option>
     </select>
@@ -184,6 +194,17 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
     <div id="fmsg" role="status"></div>
     <div class="row"><button class="near" id="send" type="submit">Envoyer</button><button class="rep" id="cancel" type="button">Annuler</button></div>
   </form>
+</dialog>
+<dialog id="installhelp" aria-labelledby="ih-title">
+  <div class="wbox">
+    <button type="button" class="x" id="ih-x" aria-label="Fermer">×</button>
+    <h2 id="ih-title">Installer ACTIFF</h2>
+    <div id="h-inapp" hidden><p>Vous êtes dans le navigateur intégré d’une application (Facebook, Instagram…), qui ne permet pas l’installation. Touchez le menu <b>⋮</b> ou <b>…</b>, puis <b>« Ouvrir dans le navigateur »</b> (Chrome ou Safari), et recommencez.</p></div>
+    <div id="h-ios" hidden><ol><li>Dans <b>Safari</b>, touchez le bouton <b>Partager</b> (le carré avec une flèche vers le haut).</li><li>Faites défiler et touchez <b>« Sur l’écran d’accueil »</b>.</li><li>Touchez <b>« Ajouter »</b>.</li></ol></div>
+    <div id="h-android" hidden><ol><li>Dans <b>Chrome</b>, touchez le menu <b>⋮</b> (en haut à droite).</li><li>Touchez <b>« Installer l’application »</b> (ou « Ajouter à l’écran d’accueil »).</li><li>Confirmez.</li></ol></div>
+    <div id="h-desktop" hidden><p>Dans <b>Chrome</b> ou <b>Edge</b>, cliquez sur l’icône d’installation à droite de la barre d’adresse, ou ouvrez le menu <b>⋮</b> puis <b>« Installer ACTIFF »</b>. Firefox ne permet pas l’installation.</p></div>
+    <button type="button" class="near go" id="ih-go">Compris</button>
+  </div>
 </dialog>
 <dialog id="welcome" aria-labelledby="w-title">
   <div class="wbox">
@@ -582,6 +603,28 @@ welcome.addEventListener("cancel", rememberWelcome);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && welcome.open) closeWelcome(); });
 $("about-link").addEventListener("click", ev => { ev.preventDefault(); openWelcome(); });
 try { if (!localStorage.getItem("actiff_welcome")) openWelcome(); } catch (_) { openWelcome(); }
+
+// --- Bouton « Installer l'application » ---
+const installBtn = $("install"), helpDlg = $("installhelp");
+const standalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+let installEvent = null;
+if (!standalone()) installBtn.hidden = false;
+window.addEventListener("beforeinstallprompt", ev => { ev.preventDefault(); installEvent = ev; });
+window.addEventListener("appinstalled", () => { installBtn.hidden = true; installEvent = null; });
+function openInstallHelp() {
+  const ua = navigator.userAgent;
+  const inApp = /FBAN|FBAV|Instagram|MicroMessenger|TikTok|Line\//i.test(ua);
+  const ios = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const android = /Android/i.test(ua);
+  $("h-inapp").hidden = !inApp; $("h-ios").hidden = inApp || !ios; $("h-android").hidden = inApp || !android; $("h-desktop").hidden = inApp || ios || android;
+  if (!helpDlg.open) helpDlg.showModal();
+}
+installBtn.addEventListener("click", async () => {
+  if (installEvent) { const ev = installEvent; installEvent = null; ev.prompt(); try { await ev.userChoice; } catch (_) {} return; }
+  openInstallHelp();
+});
+["ih-x", "ih-go"].forEach(id => $(id).addEventListener("click", () => helpDlg.close()));
+helpDlg.addEventListener("click", ev => { if (ev.target === helpDlg) helpDlg.close(); });
 
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 window.addEventListener("online", () => fetchZone(true));
