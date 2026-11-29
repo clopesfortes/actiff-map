@@ -11,9 +11,9 @@ import regions
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-SITE_URL = os.environ.get("SITE_URL", "https://clopesfortes.github.io/carte-touraine").rstrip("/")
+SITE_URL = os.environ.get("SITE_URL", "https://clopesfortes.github.io/actiff-map").rstrip("/")
 BRAND = "ACTIFF"
-MIN_EVENTS = 3          # nombre minimal d'événements pour créer la page d'une commune
+MIN_EVENTS = 8          # nombre minimal d'événements pour créer la page d'une commune (évite les pages trop minces)
 MAX_PER_PAGE = 100
 DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
