@@ -172,8 +172,8 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
   <div id="map"></div>
 </main>
 <footer>
-  <p id="about">ACTIFF recense les événements à venir partout en France (marchés, concerts, spectacles, fêtes, sorties) à partir des données ouvertes DATAtourisme et des propositions des visiteurs. Choisissez une région sur la carte ou cherchez une commune.</p>
-  Données : DATAtourisme, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte 2.0</a>.
+  <p id="about">ACTIFF recense les événements à venir partout en France (marchés, concerts, spectacles, fêtes, sorties) à partir des données ouvertes DATAtourisme et OpenAgenda, et des propositions des visiteurs. Choisissez une région sur la carte ou cherchez une commune.</p>
+  Données : DATAtourisme et <a href="https://openagenda.com/">OpenAgenda</a>, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte</a>.
   Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a> · <a href="#" id="about-link">À propos</a>
   <!--COMMUNES--><!--/COMMUNES-->
 </footer>
@@ -352,6 +352,7 @@ function popup(p, lat, lon) {
     (p.description ? `<p>${esc(p.description)}${p.description.length >= 300 ? "…" : ""}</p>` : "") +
     (url ? `<p><a href="${esc(url)}" target="_blank" rel="noopener">Plus d’informations</a></p>` : "") +
     goLinks(lat, lon, p.source === "Visiteur") +
+    (p.source === "OpenAgenda" ? `<p class="note">Source : <a href="https://openagenda.com/" target="_blank" rel="noopener">OpenAgenda</a> (Licence Ouverte)</p>` : "") +
     (p.source === "Visiteur" ? `<p class="note">Proposé par un visiteur, non vérifié. <button type="button" class="rep" data-id="${esc(p.id)}">Signaler</button></p>` : "") + `</div>`;
 }
 
