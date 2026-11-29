@@ -47,7 +47,7 @@ main{flex:1;min-height:0;display:flex}
 #list li button:hover{background:var(--paper)}
 .t{font-weight:600}.m{font-size:.85rem;color:#4b5b5a}.c{display:inline-block;font-size:.72rem;background:var(--tuffeau);border-radius:3px;padding:0 .35rem;margin-right:.3rem}
 #map{flex:1;min-height:0}
-.go{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0}.go a{display:inline-block;padding:.3rem .6rem;border:1px solid var(--line);border-radius:999px;background:#fff;color:#0b4f4a;font-size:.82rem;text-decoration:none;font-weight:600}.go a:hover{background:#eef6f5}.go-note{font-size:.75rem;color:#6b5a2a;margin:.1rem 0}#list li .go{margin:.25rem .2rem .5rem}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;margin:.4rem 0}.acts a.more{font-weight:600}.goto{display:inline-block}.goto summary{list-style:none;cursor:pointer;padding:.3rem .7rem;border-radius:999px;background:#1f6f78;color:#fff;font-weight:600;font-size:.85rem}.goto summary::-webkit-details-marker{display:none}.goto[open] summary{background:#0b4f4a}.goto div{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.4rem}.goto div a{padding:.3rem .6rem;border:1px solid var(--line);border-radius:999px;background:#fff;color:#0b4f4a;font-size:.82rem;text-decoration:none;font-weight:600}.share{display:inline-flex;align-items:center;gap:.25rem;padding:.3rem .5rem;border:1px solid var(--line);border-radius:999px;background:#fff;color:#0b4f4a;cursor:pointer;font:inherit;font-size:.8rem;font-weight:600}.share svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.go-note{font-size:.75rem;color:#6b5a2a;margin:.1rem 0}
 .pop h2{margin:0 0 .2rem;font:700 1rem Georgia,serif}
 .pop p{margin:.25rem 0}.pop img{max-width:100%;max-height:120px;border-radius:3px}
 .note{font-size:.8rem;color:#6a4b00}
@@ -338,20 +338,21 @@ function range(period) {
 const when = d => (d.start === d.end ? fmt(d.start) : `${fmt(d.start)} → ${fmt(d.end)}`) + (d.time ? ` à ${esc(d.time)}` : "");
 
 const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-function goLinks(lat, lon, approx) {
-  if (!isFinite(lat) || !isFinite(lon)) return "";
-  const ll = `${lat}%2C${lon}`, a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
-  return `<div class="go">${a("https://www.google.com/maps/dir/?api=1&destination=" + ll, "Google Maps")}${a("https://waze.com/ul?ll=" + ll + "&navigate=yes", "Waze")}` +
-    (isApple ? a(`https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`, "Apple Plans") : "") + `</div>` +
-    (approx ? `<div class="go-note">Position approximative (centre de la commune)</div>` : "");
+const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+function actions(p, lat, lon, url) {
+  const ok = isFinite(lat) && isFinite(lon), ll = `${lat}%2C${lon}`, a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+  const go = ok ? `<details class="goto"><summary>Y aller</summary><div>${a("https://www.google.com/maps/dir/?api=1&destination=" + ll, "Google Maps")}${a("https://waze.com/ul?ll=" + ll + "&navigate=yes", "Waze")}` +
+    (isApple ? a(`https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`, "Apple Plans") : "") + `</div></details>` : "";
+  return `<div class="acts">` + (url ? `<a class="more" href="${esc(url)}" target="_blank" rel="noopener">Plus d’informations</a>` : "") + go +
+    `<button type="button" class="share" data-id="${esc(p.id)}" aria-label="Partager cet événement" title="Partager">${SHARE_ICON}</button></div>` +
+    (ok && p.source === "Visiteur" ? `<div class="go-note">Position approximative (centre de la commune)</div>` : "");
 }
 function popup(p, lat, lon) {
   const url = httpOnly(p.url), img = httpOnly(p.image);
   return `<div class="pop"><h2>${esc(p.title)}</h2><p><span class="c">${esc(p.category || "Autre")}</span>${esc(p.locality)}</p><p>${p.dates.map(when).join("<br>")}</p>` +
     (img ? `<img src="${esc(img)}" alt="" loading="lazy">` : "") +
     (p.description ? `<p>${esc(p.description)}${p.description.length >= 300 ? "…" : ""}</p>` : "") +
-    (url ? `<p><a href="${esc(url)}" target="_blank" rel="noopener">Plus d’informations</a></p>` : "") +
-    goLinks(lat, lon, p.source === "Visiteur") +
+    actions(p, lat, lon, url) +
     (p.source === "OpenAgenda" ? `<p class="note">Source : <a href="https://openagenda.com/" target="_blank" rel="noopener">OpenAgenda</a> (Licence Ouverte)</p>` : "") +
     (p.source === "Visiteur" ? `<p class="note">Proposé par un visiteur, non vérifié. <button type="button" class="rep" data-id="${esc(p.id)}">Signaler</button></p>` : "") + `</div>`;
 }
@@ -464,7 +465,7 @@ function renderList() {
       if (window.innerWidth <= 800) $("map").scrollIntoView({behavior: "smooth"});
       cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup());
     });
-    li.appendChild(b); li.insertAdjacentHTML("beforeend", goLinks(it.lat, it.lon, it.p.source === "Visiteur")); list.appendChild(li);
+    li.appendChild(b); list.appendChild(li);
   }
   if (shown.length > 150) { const li = document.createElement("li"); li.className = "more"; li.textContent = `… et ${shown.length - 150} autres : zoomez sur la carte ou ajoutez un filtre.`; list.appendChild(li); }
 }
@@ -534,7 +535,35 @@ $("q").addEventListener("keydown", ev => {
 });
 sugg.addEventListener("mousedown", ev => { const li = ev.target.closest("li"); if (li) { ev.preventDefault(); choose(li.dataset.k); } });
 document.addEventListener("click", ev => { if (!ev.target.closest(".combo")) hideSugg(); });
+
+const eventLink = id => location.origin + location.pathname + "#e=" + encodeURIComponent(id);
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest(".share[data-id]"); if (!b) return;
+  const it = items.find(x => x.p.id === b.dataset.id); if (!it) return;
+  const d = it.p.dates[0], link = eventLink(it.p.id);
+  const text = `${it.p.title} – ${it.p.locality}, ${fmt(d.start)}. Trouvé sur ACTIFF, la carte des événements en France.`;
+  try {
+    if (navigator.share) { await navigator.share({title: it.p.title, text, url: link}); return; }
+    await navigator.clipboard.writeText(`${text} ${link}`);
+    const old = b.innerHTML; b.textContent = "Lien copié ✓";
+    setTimeout(() => { b.innerHTML = old; }, 2000);
+  } catch (_) { /* partage annulé par l'utilisateur */ }
+});
+async function openEvent(id) {
+  try {
+    const res = await fetch(`${SB_URL}/rest/v1/events?select=id,title,locality,lat,lon,dates,description,image,url,category,source&id=eq.${encodeURIComponent(id)}&limit=1`, {headers: {apikey: SB_KEY}});
+    const row = (await res.json())[0]; if (!row) return false;
+    map.setView([row.lat, row.lon], 15, {animate: false});
+    await fetchZone(true);
+    const it = items.find(x => x.p.id === row.id);
+    if (it) { selectPlace(it); cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup()); }
+    else L.popup({maxWidth: 280}).setLatLng([row.lat, row.lon]).setContent(popup(rowToFeature(row).properties, row.lat, row.lon)).openOn(map);
+    return true;
+  } catch (_) { return false; }
+}
 async function applyHash() {
+  const me_ = location.hash.match(/^#e=(.+)$/);
+  if (me_) return openEvent(decodeURIComponent(me_[1]));
   const mr = location.hash.match(/^#r=(.+)$/);
   if (mr) { const name = Object.keys(REGION_VIEW).find(r => slug(r) === decodeURIComponent(mr[1])); if (name) { flyRegion(name); return true; } }
   const m = location.hash.match(/^#c=(.+)$/); if (!m) return false;
