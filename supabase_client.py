@@ -59,9 +59,16 @@ def set_sync_state(url, key, department, total, status, when):
 
 def fetch_upcoming(url, key, today, seen_since, only_regions=None):
     path = ("events?select=id,title,locality,lat,lon,dates,description,image,url,category,department,region"
-            f"&source=eq.DATAtourisme&hidden=eq.false&last_end=gte.{today}&last_seen=gte.{quote(seen_since)}"
+            f"&source=in.(DATAtourisme,OpenAgenda)&hidden=eq.false&last_end=gte.{today}&last_seen=gte.{quote(seen_since)}"
             "&order=first_start.asc,id.asc")
     if only_regions is not None:
         names = ",".join('"' + r + '"' for r in sorted(only_regions)) or '"-"'
         path += f"&region=in.({quote(names)})"
     return fetch_all(url, key, path)
+
+
+def patch_events(url, key, ids, body, chunk=80):
+    """Modifie les mêmes champs sur une liste de fiches (par paquets)."""
+    for start in range(0, len(ids), chunk):
+        group = ",".join('"' + str(i).replace('"', "") + '"' for i in ids[start:start + chunk])
+        _call(url, key, f"events?id=in.({quote(group)})", "PATCH", body, prefer="return=minimal")

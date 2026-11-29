@@ -2,6 +2,7 @@
 Lancer : python build.py"""
 import json
 import math
+import os
 import re
 import sys
 import unicodedata
@@ -9,6 +10,8 @@ from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 
 import config
+import dedupe
+import openagenda
 import regions
 import supabase_client as sb
 from datatourisme import DatatourismeError, fetch_events
@@ -71,6 +74,39 @@ def to_row(feat, dep, now):
             "department": dep, "region": regions.region_of(dep), "locality_norm": norm_key(p["locality"]), "last_seen": now}
 
 
+def to_row_oa(event, now):
+    return {"id": event["id"], "source": "OpenAgenda", "title": event["title"], "locality": event["locality"],
+            "lat": event["lat"], "lon": event["lon"], "dates": event["dates"],
+            "first_start": min(d["start"] for d in event["dates"]), "last_end": max(d["end"] for d in event["dates"]),
+            "description": event["description"], "image": event["image"], "url": event["url"],
+            "category": event["category"], "department": event["department"],
+            "region": regions.region_of(event["department"]), "locality_norm": norm_key(event["locality"]),
+            "last_seen": now}
+
+
+def run_openagenda(cfg, supabase, now):
+    """Deuxième source. Ne bloque jamais le reste : en cas de souci, on l'écrit dans le journal et on continue."""
+    if os.environ.get("OPENAGENDA", "on").strip().lower() in ("off", "non", "0", "no"):
+        print("OpenAgenda : désactivé (variable OPENAGENDA).")
+        return
+    try:  # la base doit être prête (colonne hidden_reason), sinon on n'ajoute rien : pas de doublons visibles
+        sb._call(*supabase, "events?select=hidden_reason&limit=1")
+    except sb.SupabaseError as error:
+        print(f"ATTENTION : OpenAgenda ignoré, la base n'est pas prête (colonne hidden_reason ?) : {error}")
+        return
+    try:
+        events, stats = openagenda.collect(cfg["departments"], date.today())
+        print(f"OpenAgenda : {stats['recus']} reçus, {stats['retenus']} retenus. Écartés : {stats['ecartes'] or 'aucun'}")
+        if events:
+            sb.upsert_events(*supabase, [to_row_oa(e, now) for e in events])
+    except Exception as error:  # noqa: BLE001
+        print(f"ATTENTION : OpenAgenda ignoré cette nuit ({type(error).__name__} : {error})")
+    try:
+        print(f"Doublons : {dedupe.run(*supabase, date.today().isoformat())}")
+    except Exception as error:  # noqa: BLE001
+        print(f"ATTENTION : contrôle des doublons impossible ({type(error).__name__} : {error})")
+
+
 def to_feature(row):
     props = {k: (row.get(k) or "") for k in ("id", "title", "locality", "description", "image", "url", "category", "department", "region")}
     props["dates"] = row["dates"]
@@ -113,6 +149,9 @@ def main():
             f["properties"]["department"], f["properties"]["region"] = dep, regions.region_of(dep)
         run_features += feats
         print(f"  {dep} ({regions.region_of(dep)}) : {len(feats)} événements publiables sur {total}")
+
+    if supabase:
+        run_openagenda(cfg, supabase, now)
 
     if done == 0:
         sys.exit("ERREUR : aucun département n'a pu être collecté, le site n'est pas modifié.")
