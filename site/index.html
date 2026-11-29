@@ -15,16 +15,16 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ACTIFF">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta property="og:image" content="https://clopesfortes.github.io/carte-touraine/icons/icon-512.png">
-<link rel="canonical" href="https://clopesfortes.github.io/carte-touraine/">
+<meta property="og:image" content="https://clopesfortes.github.io/actiff-map/icons/icon-512.png">
+<link rel="canonical" href="https://clopesfortes.github.io/actiff-map/">
 <meta property="og:site_name" content="ACTIFF">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="fr_FR">
 <meta property="og:title" content="ACTIFF – Carte des événements en France">
 <meta property="og:description" content="Trouvez les événements près de chez vous partout en France : marchés, concerts, spectacles, fêtes. Carte interactive ACTIFF, par région, commune et date.">
-<meta property="og:url" content="https://clopesfortes.github.io/carte-touraine/">
+<meta property="og:url" content="https://clopesfortes.github.io/actiff-map/">
 <meta name="twitter:card" content="summary">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "ACTIFF", "alternateName": ["ACTIFF carte des événements", "ACTIFF événements"], "url": "https://clopesfortes.github.io/carte-touraine/", "inLanguage": "fr"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebSite", "name": "ACTIFF", "alternateName": ["ACTIFF carte des événements", "ACTIFF événements"], "url": "https://clopesfortes.github.io/actiff-map/", "inLanguage": "fr"}</script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.min.css">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.min.css">
@@ -47,6 +47,7 @@ main{flex:1;min-height:0;display:flex}
 #list li button:hover{background:var(--paper)}
 .t{font-weight:600}.m{font-size:.85rem;color:#4b5b5a}.c{display:inline-block;font-size:.72rem;background:var(--tuffeau);border-radius:3px;padding:0 .35rem;margin-right:.3rem}
 #map{flex:1;min-height:0}
+.go{display:flex;flex-wrap:wrap;gap:.35rem;margin:.35rem 0}.go a{display:inline-block;padding:.3rem .6rem;border:1px solid var(--line);border-radius:999px;background:#fff;color:#0b4f4a;font-size:.82rem;text-decoration:none;font-weight:600}.go a:hover{background:#eef6f5}.go-note{font-size:.75rem;color:#6b5a2a;margin:.1rem 0}#list li .go{margin:.25rem .2rem .5rem}
 .pop h2{margin:0 0 .2rem;font:700 1rem Georgia,serif}
 .pop p{margin:.25rem 0}.pop img{max-width:100%;max-height:120px;border-radius:3px}
 .note{font-size:.8rem;color:#6a4b00}
@@ -336,12 +337,21 @@ function range(period) {
 }
 const when = d => (d.start === d.end ? fmt(d.start) : `${fmt(d.start)} → ${fmt(d.end)}`) + (d.time ? ` à ${esc(d.time)}` : "");
 
-function popup(p) {
+const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+function goLinks(lat, lon, approx) {
+  if (!isFinite(lat) || !isFinite(lon)) return "";
+  const ll = `${lat}%2C${lon}`, a = (u, t) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`;
+  return `<div class="go">${a("https://www.google.com/maps/dir/?api=1&destination=" + ll, "Google Maps")}${a("https://waze.com/ul?ll=" + ll + "&navigate=yes", "Waze")}` +
+    (isApple ? a(`https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`, "Apple Plans") : "") + `</div>` +
+    (approx ? `<div class="go-note">Position approximative (centre de la commune)</div>` : "");
+}
+function popup(p, lat, lon) {
   const url = httpOnly(p.url), img = httpOnly(p.image);
   return `<div class="pop"><h2>${esc(p.title)}</h2><p><span class="c">${esc(p.category || "Autre")}</span>${esc(p.locality)}</p><p>${p.dates.map(when).join("<br>")}</p>` +
     (img ? `<img src="${esc(img)}" alt="" loading="lazy">` : "") +
     (p.description ? `<p>${esc(p.description)}${p.description.length >= 300 ? "…" : ""}</p>` : "") +
     (url ? `<p><a href="${esc(url)}" target="_blank" rel="noopener">Plus d’informations</a></p>` : "") +
+    goLinks(lat, lon, p.source === "Visiteur") +
     (p.source === "Visiteur" ? `<p class="note">Proposé par un visiteur, non vérifié. <button type="button" class="rep" data-id="${esc(p.id)}">Signaler</button></p>` : "") + `</div>`;
 }
 
@@ -419,7 +429,7 @@ function render() {
   for (const it of items) {
     const visitor = it.p.source === "Visiteur";
     it.marker = L.circleMarker([it.lat, it.lon], {radius: 8, weight: visitor ? 3 : 2, color: visitor ? "#8a5a00" : "#fff", fillColor: colorOf(it.p), fillOpacity: .95, bubblingMouseEvents: false})
-      .bindPopup(popup(it.p), {maxWidth: 280});
+      .bindPopup(popup(it.p, it.lat, it.lon), {maxWidth: 280});
     it.marker.on("click", () => selectPlace(it));
     cluster.addLayer(it.marker);
   }
@@ -453,7 +463,7 @@ function renderList() {
       if (window.innerWidth <= 800) $("map").scrollIntoView({behavior: "smooth"});
       cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup());
     });
-    li.appendChild(b); list.appendChild(li);
+    li.appendChild(b); li.insertAdjacentHTML("beforeend", goLinks(it.lat, it.lon, it.p.source === "Visiteur")); list.appendChild(li);
   }
   if (shown.length > 150) { const li = document.createElement("li"); li.className = "more"; li.textContent = `… et ${shown.length - 150} autres : zoomez sur la carte ou ajoutez un filtre.`; list.appendChild(li); }
 }
