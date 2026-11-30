@@ -75,7 +75,11 @@ footer{padding:.4rem 1rem;font-size:.78rem;background:var(--tuffeau)}
   #map{order:-1;flex:none;height:42vh;height:42svh;position:sticky;top:0;z-index:500;box-shadow:0 3px 8px rgba(0,0,0,.18)}
   #side{width:auto;border-right:0}
   #list{overflow:visible}
+  .leaflet-control .listtoggle{display:block}
+  body.maponly #side{display:none}
+  body.maponly #map{height:100vh;height:100svh}
 }
+.listtoggle{display:none;width:44px;height:44px;border-radius:50%;border:2px solid rgba(0,0,0,.25);background:#fff;color:#0b4f4a;font:700 1.7rem/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);padding:0}
 </style>
 <style>
 header{background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 6px rgba(0,0,0,.07)}
@@ -289,6 +293,23 @@ const catColors = {"Festival": "#b5446e", "Concert et musique": "#7b4bb0", "Marc
 const colorOf = p => catColors[p.category] || catColors["Autre"];
 
 const map = L.map("map").setView([46.6, 2.5], 6);
+L.Control.ListToggle = L.Control.extend({
+  onAdd() {
+    const b = L.DomUtil.create("button", "listtoggle");
+    b.type = "button"; b.textContent = "−"; b.title = "Masquer la liste"; b.setAttribute("aria-label", "Masquer la liste des événements");
+    L.DomEvent.disableClickPropagation(b);
+    b.addEventListener("click", () => {
+      const only = document.body.classList.toggle("maponly");
+      b.textContent = only ? "+" : "−";
+      b.title = only ? "Afficher la liste" : "Masquer la liste";
+      b.setAttribute("aria-label", b.title + " des événements");
+      $("map").scrollIntoView();
+      setTimeout(() => map.invalidateSize(), 60);
+    });
+    return b;
+  }
+});
+new L.Control.ListToggle({position: "topright"}).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18, attribution: "© OpenStreetMap"}).addTo(map);
 const cluster = L.markerClusterGroup({showCoverageOnHover: false, chunkedLoading: true}).addTo(map);
 let features = [], items = [], me = null, meMarker = null, commune = null, scope = {type: "view"};
