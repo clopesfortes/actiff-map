@@ -67,7 +67,7 @@ def event_ld(f):
     return ld
 
 
-def render(path, root, title, description, h1, intro, feats):
+def render(path, root, title, description, h1, intro, feats, extra=""):
     feats = feats[:MAX_PER_PAGE]
     ld = json.dumps({"@context": "https://schema.org", "@graph": [event_ld(f) for f in feats]}, ensure_ascii=False).replace("</", "<\\/")
     return f"""<!DOCTYPE html>
@@ -80,7 +80,7 @@ h1,h2{{font-family:Georgia,serif}}h2{{font-size:1.1rem;margin:0}}article{{paddin
 .m{{color:#4b5b5a;font-size:.9rem;margin:.2rem 0}}a{{color:#1f6f78}}
 .btn{{display:inline-block;padding:.5rem 1rem;background:#1f6f78;color:#fff;border-radius:4px;text-decoration:none}}</style></head>
 <body><p><a class="btn" href="{root}">Voir sur la carte</a></p><h1>{esc(h1)}</h1><p>{esc(intro)}</p>
-{''.join(card(f) for f in feats)}
+{extra}{''.join(card(f) for f in feats)}
 <p><a href="{root}">← Retour à la carte {BRAND}</a> · <a href="{root}mentions.html">Mentions légales</a></p></body></html>"""
 
 
@@ -88,11 +88,39 @@ def territory(props):
     return regions.territory_of(props.get("department") or "") or props.get("region") or "France"
 
 
+def next_start(f, today_iso):
+    """Date du prochain créneau (sert à classer les événements du plus proche au plus lointain)."""
+    ds = f["properties"]["dates"]
+    return min((d["start"] for d in ds if d["end"] >= today_iso), default=ds[0]["start"] if ds else "9999")
+
+
+def dep_label(dep):
+    name = regions.DEPARTMENT_NAMES.get(dep, dep)
+    terr = regions.TERRITORY_NAMES.get(dep)
+    return f"{terr} – {name}" if terr else name
+
+
+def region_prefix(name):
+    return "à" if name in ("La Réunion", "Mayotte") else "en"
+
+
+def link_list(title, items):
+    if not items:
+        return ""
+    return f"<h2>{esc(title)}</h2><p class=\"m\">" + " · ".join(items) + "</p>"
+
+
+def top_categories(feats, k=3):
+    return ", ".join(f"{c} {t.lower()}" for t, c in Counter(f["properties"].get("category") or "Autre" for f in feats).most_common(k))
+
+
 def generate(features, site, indexed=None):
     today = date.today()
     pub = [f for f in features if indexed is None or f["properties"].get("region") in indexed]
-    shutil.rmtree(site / "commune", ignore_errors=True)
-    (site / "commune").mkdir(parents=True, exist_ok=True)
+    for folder in ("commune", "region", "departement"):
+        shutil.rmtree(site / folder, ignore_errors=True)
+        (site / folder).mkdir(parents=True, exist_ok=True)
+    today_iso = today.isoformat()
     for old in site.glob("ce-week-end*.html"):
         old.unlink()
 
@@ -105,7 +133,7 @@ def generate(features, site, indexed=None):
             names[k][p["locality"]] += 1
     homonyms = Counter(k for k, _ in groups)
 
-    urls, links, n_communes = [f"{SITE_URL}/", f"{SITE_URL}/mentions.html"], [], 0
+    urls, links, n_communes, commune_pages = [f"{SITE_URL}/", f"{SITE_URL}/mentions.html"], [], 0, []
     for (k, dep), feats in sorted(groups.items()):
         if len(feats) < MIN_EVENTS:
             continue
@@ -119,7 +147,53 @@ def generate(features, site, indexed=None):
         (site / "commune" / f"{slug}.html").write_text(page, encoding="utf-8")
         urls.append(f"{SITE_URL}/commune/{slug}.html")
         links.append(f'<a href="commune/{slug}.html">{esc(name)}</a>')
+        commune_pages.append({"name": name, "slug": slug, "dep": dep, "region": feats[0]["properties"].get("region") or ""})
         n_communes += 1
+
+    # Pages de départements, puis de régions (points d'entrée qui relient les pages de communes)
+    def commune_links(items):
+        return [f'<a href="../commune/{c["slug"]}.html">{esc(c["name"])}</a>' for c in sorted(items, key=lambda c: c["name"])]
+
+    by_dep, by_reg = defaultdict(list), defaultdict(list)
+    for f in pub:
+        p_ = f["properties"]
+        if p_.get("department"):
+            by_dep[p_["department"]].append(f)
+        if p_.get("region"):
+            by_reg[p_["region"]].append(f)
+    dep_slug = lambda dep: key(regions.DEPARTMENT_NAMES.get(dep, dep)).replace(" ", "-")
+    dep_pages, reg_pages = [], []
+    for dep, feats in sorted(by_dep.items()):
+        if len(feats) < MIN_EVENTS:
+            continue
+        feats = sorted(feats, key=lambda f: next_start(f, today_iso))
+        label, n, slug = dep_label(dep), len(feats), dep_slug(dep)
+        region = feats[0]["properties"].get("region") or ""
+        back = f'<p class="m">Région : <a href="../region/{key(region).replace(" ", "-")}.html">{esc(region)}</a></p>' if region else ""
+        extra = back + link_list("Communes de ce département", commune_links([c for c in commune_pages if c["dep"] == dep]))
+        fname = f"departement/{slug}.html"
+        (site / "departement" / f"{slug}.html").write_text(render(
+            fname, "../", f"Événements {label} ({dep}) : {n} à venir – {BRAND}",
+            f"{n} événements à venir dans le département {label} ({dep}) : marchés, concerts, spectacles, sorties. Dates, lieux et carte interactive {BRAND}.",
+            f"Événements : {label} ({dep})", f"{n} événements à venir. Au programme : {top_categories(feats)}. Les plus proches sont listés ci-dessous.",
+            feats, extra), encoding="utf-8")
+        urls.append(f"{SITE_URL}/{fname}")
+        dep_pages.append({"dep": dep, "region": region, "label": label, "slug": slug})
+    for region, feats in sorted(by_reg.items()):
+        if len(feats) < MIN_EVENTS:
+            continue
+        feats = sorted(feats, key=lambda f: next_start(f, today_iso))
+        n, slug, pre = len(feats), key(region).replace(" ", "-"), region_prefix(region)
+        deps = [f'<a href="../departement/{d["slug"]}.html">{esc(d["label"])} ({d["dep"]})</a>' for d in dep_pages if d["region"] == region]
+        extra = link_list("Départements", deps) + link_list("Communes", commune_links([c for c in commune_pages if c["region"] == region]))
+        fname = f"region/{slug}.html"
+        (site / "region" / f"{slug}.html").write_text(render(
+            fname, "../", f"Événements {pre} {region} : {n} à venir – {BRAND}",
+            f"{n} événements à venir {pre} {region} : marchés, concerts, spectacles, expositions, sorties. Dates, lieux et carte interactive {BRAND}.",
+            f"Événements {pre} {region}", f"{n} événements à venir {pre} {region}. Au programme : {top_categories(feats)}. Les plus proches sont listés ci-dessous.",
+            feats, extra), encoding="utf-8")
+        urls.append(f"{SITE_URL}/{fname}")
+        reg_pages.append({"region": region, "slug": slug})
 
     wd = today.weekday()
     start = today if wd >= 5 else today + timedelta(days=5 - wd)
@@ -141,12 +215,14 @@ def generate(features, site, indexed=None):
 
     index = site / "index.html"
     if index.exists() and (links or week_links):
-        block = ('<!--COMMUNES--><details id="communes-seo"><summary>Parcourir par commune</summary><p>'
-                 + " · ".join(week_links + links) + "</p></details><!--/COMMUNES-->")
+        hubs = [f'<a href="region/{r["slug"]}.html">{esc(r["region"])}</a>' for r in reg_pages] + \
+               [f'<a href="departement/{d["slug"]}.html">{esc(d["label"])}</a>' for d in dep_pages]
+        block = ('<!--COMMUNES--><details id="communes-seo"><summary>Parcourir par région, département ou commune</summary><p>'
+                 + " · ".join(hubs + week_links + links) + "</p></details><!--/COMMUNES-->")
         text = re.sub(r"<!--COMMUNES-->.*?<!--/COMMUNES-->", lambda m: block, index.read_text(encoding="utf-8"), flags=re.S)
         index.write_text(text, encoding="utf-8")
 
     sitemap = "".join(f"<url><loc>{u}</loc><lastmod>{today.isoformat()}</lastmod></url>" for u in urls)
     (site / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                                       + sitemap + "</urlset>", encoding="utf-8")
-    return {"communes": n_communes, "week_end": len(week_links), "urls_sitemap": len(urls)}
+    return {"regions": len(reg_pages), "departements": len(dep_pages), "communes": n_communes, "week_end": len(week_links), "urls_sitemap": len(urls)}
