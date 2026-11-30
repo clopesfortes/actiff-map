@@ -138,6 +138,10 @@ def main():
     except sb.SupabaseError as error:
         sys.exit(f"ERREUR : {error}")
     chosen, estimate = pick_departments(cfg["departments"], state, cfg["budget"])
+    skip_collect = os.environ.get("GITHUB_EVENT_NAME") == "push" and supabase is not None
+    if skip_collect:  # un simple envoi de fichiers ne doit pas consommer le quota quotidien de DATAtourisme
+        print("Envoi de fichiers détecté : DATAtourisme n'est pas interrogé (la collecte se fait la nuit ou avec « Run workflow »).")
+        chosen, estimate = [], 0
     print(f"Départements configurés : {len(cfg['departments'])} ; traités cette nuit : {len(chosen)} (environ {estimate} requêtes)")
     print(f"Liste : {', '.join(chosen)}")
     if supabase is None:
@@ -146,7 +150,11 @@ def main():
     now = datetime.now(timezone.utc).isoformat()
     run_features, failed, done = [], [], 0
     rejected, cats, unmatched = Counter(), Counter(), Counter()
+    quota_hit = False
     for dep in chosen:
+        if quota_hit:
+            failed.append(dep)
+            continue
         try:
             feats, total, rej, c, u = collect_department(cfg, dep)
             if supabase:
@@ -155,6 +163,9 @@ def main():
         except (DatatourismeError, sb.SupabaseError) as error:
             print(f"  Département {dep} ignoré : {error}")
             failed.append(dep)
+            if "429" in str(error):  # quota journalier atteint : inutile d'insister sur les autres départements
+                quota_hit = True
+                print("ATTENTION : quota DATAtourisme atteint (HTTP 429). Les départements restants seront traités à la prochaine exécution.")
             continue
         done += 1
         rejected.update(rej); cats.update(c); unmatched.update(u)
@@ -166,11 +177,13 @@ def main():
     if supabase:
         run_openagenda(cfg, supabase, now)
 
-    if supabase and done > 0:
+    if supabase:
         purge_old(supabase)
 
-    if done == 0:
+    if done == 0 and supabase is None:
         sys.exit("ERREUR : aucun département n'a pu être collecté, le site n'est pas modifié.")
+    if done == 0 and not skip_collect:
+        print("ATTENTION : aucun département collecté cette fois. Le site est republié avec les données déjà en base.")
     print(f"Écartés : {dict(rejected) or 'aucun'}")
     print(f"Catégories : {dict(cats)}")
     print(f"Types non reconnus (classés « Autre ») : {dict(unmatched.most_common(10)) or 'aucun'}")
