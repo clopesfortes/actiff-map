@@ -18,6 +18,7 @@ MAX_PER_PAGE = 100
 DAYS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
 esc = html.escape
+ANALYTICS = '<!-- Cloudflare Web Analytics --><script type=\'module\' src=\'https://static.cloudflareinsights.com/beacon.min.js\' data-cf-beacon=\'{"token": "674e1cc977d34f559e044181c46bbfbe"}\'></script><!-- End Cloudflare Web Analytics -->'
 
 
 def key(text):
@@ -81,7 +82,7 @@ h1,h2{{font-family:Georgia,serif}}h2{{font-size:1.1rem;margin:0}}article{{paddin
 .btn{{display:inline-block;padding:.5rem 1rem;background:#1f6f78;color:#fff;border-radius:4px;text-decoration:none}}</style></head>
 <body><p><a class="btn" href="{root}">Voir sur la carte</a></p><h1>{esc(h1)}</h1><p>{esc(intro)}</p>
 {extra}{''.join(card(f) for f in feats)}
-<p><a href="{root}">← Retour à la carte {BRAND}</a> · <a href="{root}mentions.html">Mentions légales</a></p></body></html>"""
+<p><a href="{root}">← Retour à la carte {BRAND}</a> · <a href="{root}mentions.html">Mentions légales</a></p>{ANALYTICS}</body></html>"""
 
 
 def territory(props):
