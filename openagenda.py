@@ -2,7 +2,9 @@
 
 Une seule requête d'export par nuit, sans clé. Si cette source échoue, le reste du site n'est pas touché.
 """
+import gzip
 import json
+import zlib
 from collections import Counter
 from datetime import date, timedelta
 from urllib.error import HTTPError, URLError
@@ -27,15 +29,23 @@ class OpenAgendaError(Exception):
     pass
 
 
+def decode_body(raw):
+    """Texte de la réponse. Décompresse si le serveur a envoyé du gzip, qu'il l'ait annoncé ou non."""
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return raw.decode("utf-8")
+
+
 def _get(url, timeout):
-    request = Request(url, headers={"Accept": "application/json", "User-Agent": "ACTIFF-collector/1.0"})
+    request = Request(url, headers={"Accept": "application/json", "Accept-Encoding": "gzip",
+                                    "User-Agent": "ACTIFF-collector/1.0"})
     try:
         with urlopen(request, timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
+            return json.loads(decode_body(response.read()))
     except HTTPError as error:
         detail = error.read().decode("utf-8", "replace")[:400]
         raise OpenAgendaError(f"OpenAgenda a refusé la requête (HTTP {error.code}) : {detail}") from error
-    except (URLError, TimeoutError, json.JSONDecodeError) as error:
+    except (URLError, TimeoutError, json.JSONDecodeError, UnicodeDecodeError, OSError, zlib.error) as error:
         raise OpenAgendaError(f"Échange avec OpenAgenda impossible : {error}") from error
 
 
