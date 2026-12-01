@@ -69,17 +69,38 @@ header{position:relative;z-index:1100}
 #sugg small{color:#4b5b5a}
 #communes-seo p{max-height:28vh;overflow:auto;margin:.4rem 0 0}
 footer{padding:.4rem 1rem;font-size:.78rem;background:var(--tuffeau)}
+.mbar,#m-full,#sheet-toggle{display:none}
+#sheethead{display:block}
 @media (max-width:800px){
-  html,body{height:auto}
-  main{flex-direction:column}
-  #map{order:-1;flex:none;height:42vh;height:42svh;position:sticky;top:0;z-index:500;box-shadow:0 3px 8px rgba(0,0,0,.18)}
-  #side{width:auto;border-right:0}
-  #list{overflow:visible}
-  button.listtoggle.leaflet-control{display:block}
-  body.maponly #side{display:none}
-  body.maponly #map{height:100vh;height:100svh}
+  html,body{height:100%;overflow:hidden}
+  body{height:100vh;height:100dvh}
+  header{padding:.4rem .7rem;gap:.35rem .5rem}
+  h1{flex:1;font-size:1.15rem}
+  h1 small{display:none}
+  .mbar{display:flex;gap:.35rem;width:100%}
+  .mb{flex:1;min-width:0;font:inherit;font-size:.78rem;font-weight:600;padding:.4rem .3rem;border:1px solid var(--loire);border-radius:999px;background:var(--loire);color:#fff;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #m-filters{background:#fff;color:var(--loire)}
+  #m-filters .arr{display:inline-block;transition:transform .15s}
+  #m-filters[aria-expanded="true"] .arr{transform:rotate(180deg)}
+  #m-full{display:block;flex:none;width:2.4rem;height:2.4rem;padding:0;font-size:1.25rem;line-height:1;background:#fff;color:var(--loire)}
+  #m-full[aria-pressed="true"]{background:var(--loire);color:#fff}
+  .filters{display:none;width:100%;flex-direction:column;align-items:stretch;margin:0;gap:.45rem;padding:.2rem 0 .3rem}
+  body.fopen .filters{display:flex}
+  .filters #near,.filters #add{display:none}
+  .filters input,.filters select,.filters button{width:100%}
+  main{flex:1;min-height:0;flex-direction:column}
+  #map{order:0;flex:1 1 0;min-height:0;height:auto;position:relative;box-shadow:none}
+  #side{order:1;flex:none;width:auto;border-right:0;border-top:1px solid var(--line);overflow:hidden}
+  #sheethead{display:flex;align-items:center;position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--line)}
+  #sheethead #count{flex:1;border-bottom:0}
+  #sheet-toggle{display:block;flex:none;width:2.4rem;height:2.4rem;margin-right:.5rem;padding:0;border:1px solid var(--loire);border-radius:50%;background:#fff;color:var(--loire);font-size:1rem;line-height:1;cursor:pointer}
+  #list{overflow:visible;flex:none}
+  body:not(.lopen) #list li:nth-child(n+2),body:not(.lopen) #ctx,body:not(.lopen) #foot{display:none}
+  body.lopen #map{flex:0 0 40vh;flex-basis:40dvh}
+  body.lopen #side{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  body.fs #side{display:none}
+  #foot{border-top:1px solid var(--line)}
 }
-.listtoggle{display:none;width:44px;height:44px;border-radius:50%;border:2px solid rgba(0,0,0,.25);background:#fff;color:#0b4f4a;font:700 1.7rem/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.25);padding:0}
 </style>
 <style>
 header{background:#fff;border-bottom:1px solid var(--line);box-shadow:0 1px 6px rgba(0,0,0,.07)}
@@ -152,7 +173,13 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
 <header>
   <div id="deco" aria-hidden="true"></div>
   <h1>ACTIFF <small>Carte des événements</small></h1>
-  <div class="filters">
+  <button type="button" class="mb" id="m-full" aria-pressed="false" aria-label="Afficher la carte en grand" title="Carte en grand">⤢</button>
+  <div class="mbar">
+    <button type="button" class="mb" id="m-filters" aria-expanded="false" aria-controls="fpanel">Filtres <span class="arr" aria-hidden="true">▾</span></button>
+    <button type="button" class="mb" id="m-add">+ Proposer</button>
+    <button type="button" class="mb" id="m-near">📍 Autour de moi</button>
+  </div>
+  <div class="filters" id="fpanel">
     <div class="combo"><input id="q" type="search" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list" autocomplete="off" placeholder="Commune ou titre…" aria-label="Rechercher une commune ou un événement"><ul id="sugg" role="listbox" hidden></ul></div>
     <select id="region" aria-label="Région"><option value="">Toute la France</option></select>
     <select id="period" aria-label="Période">
@@ -172,10 +199,10 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
   </div>
 </header>
 <main>
-  <aside id="side"><div id="count" role="status">Chargement…</div><div id="znote" role="status"></div><div id="ctx"></div><ul id="list"></ul></aside>
+  <aside id="side"><div id="sheethead"><div id="count" role="status">Chargement…</div><button type="button" id="sheet-toggle" aria-expanded="false" aria-label="Afficher plus d’événements">▲</button></div><div id="znote" role="status"></div><div id="ctx"></div><ul id="list"></ul></aside>
   <div id="map"></div>
 </main>
-<footer>
+<footer id="foot">
   <p id="about">ACTIFF recense les événements à venir partout en France (marchés, concerts, spectacles, fêtes, sorties) à partir des données ouvertes DATAtourisme et OpenAgenda, et des propositions des visiteurs. Choisissez une région sur la carte ou cherchez une commune.</p>
   Données : DATAtourisme et <a href="https://openagenda.com/">OpenAgenda</a>, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte</a>.
   Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a> · <a href="#" id="about-link">À propos</a>
@@ -293,23 +320,32 @@ const catColors = {"Festival": "#b5446e", "Concert et musique": "#7b4bb0", "Marc
 const colorOf = p => catColors[p.category] || catColors["Autre"];
 
 const map = L.map("map").setView([46.6, 2.5], 6);
-L.Control.ListToggle = L.Control.extend({
-  onAdd() {
-    const b = L.DomUtil.create("button", "listtoggle");
-    b.type = "button"; b.textContent = "−"; b.title = "Masquer la liste"; b.setAttribute("aria-label", "Masquer la liste des événements");
-    L.DomEvent.disableClickPropagation(b);
-    b.addEventListener("click", () => {
-      const only = document.body.classList.toggle("maponly");
-      b.textContent = only ? "+" : "−";
-      b.title = only ? "Afficher la liste" : "Masquer la liste";
-      b.setAttribute("aria-label", b.title + " des événements");
-      $("map").scrollIntoView();
-      setTimeout(() => map.invalidateSize(), 60);
-    });
-    return b;
-  }
-});
-new L.Control.ListToggle({position: "topright"}).addTo(map);
+// --- Mobile : bandeau du haut, carte, liste repliable en bas ---
+const mobile = matchMedia("(max-width:800px)");
+const B = document.body;
+function setView(fopen, lopen, fs) {
+  B.classList.toggle("fopen", fopen); B.classList.toggle("lopen", lopen); B.classList.toggle("fs", fs);
+  $("m-filters").setAttribute("aria-expanded", String(fopen));
+  $("sheet-toggle").setAttribute("aria-expanded", String(lopen));
+  $("sheet-toggle").textContent = lopen ? "▼" : "▲";
+  $("sheet-toggle").setAttribute("aria-label", lopen ? "Réduire la liste des événements" : "Afficher plus d’événements");
+  $("m-full").setAttribute("aria-pressed", String(fs));
+  $("m-full").textContent = fs ? "⤡" : "⤢";
+  $("m-full").setAttribute("aria-label", fs ? "Réduire la carte" : "Afficher la carte en grand");
+  $("m-full").title = fs ? "Réduire la carte" : "Carte en grand";
+}
+$("m-filters").addEventListener("click", () => setView(!B.classList.contains("fopen"), false, false));
+$("sheet-toggle").addEventListener("click", () => setView(false, !B.classList.contains("lopen"), false));
+$("m-full").addEventListener("click", () => setView(false, false, !B.classList.contains("fs")));
+$("m-add").addEventListener("click", () => { setView(false, false, false); $("add").click(); });
+$("m-near").addEventListener("click", () => { setView(false, false, false); $("near").click(); });
+function placeFooter() {  // sur téléphone, le pied de page se trouve en bas de la liste
+  if (mobile.matches) $("side").appendChild($("foot")); else document.querySelector("main").after($("foot"));
+  if (!mobile.matches) setView(false, false, false);
+}
+mobile.addEventListener("change", placeFooter); placeFooter();
+let resizeFrame = 0;
+new ResizeObserver(() => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => map.invalidateSize()); }).observe($("map"));
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18, attribution: "© OpenStreetMap"}).addTo(map);
 const cluster = L.markerClusterGroup({showCoverageOnHover: false, chunkedLoading: true}).addTo(map);
 let features = [], items = [], me = null, meMarker = null, commune = null, scope = {type: "view"};
@@ -483,7 +519,6 @@ function renderList() {
       `${it.p.source === "Visiteur" ? " · proposé par un visiteur" : ""}${it.dist != null ? " · " + it.dist.toFixed(1).replace(".", ",") + " km" : ""}</span><span class="m">${when(d)}</span></span>`;
     b.addEventListener("click", () => {
       selectPlace(it);
-      if (window.innerWidth <= 800) $("map").scrollIntoView({behavior: "smooth"});
       cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup());
     });
     li.appendChild(b); list.appendChild(li);
