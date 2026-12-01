@@ -319,7 +319,8 @@ const CATS = ["Festival", "Concert et musique", "Marché et foire", "Spectacle",
 const catColors = {"Festival": "#b5446e", "Concert et musique": "#7b4bb0", "Marché et foire": "#c9871a", "Spectacle": "#d9480f", "Exposition et culture": "#2f6fb5", "Sport et nature": "#3a8f4f", "Gastronomie": "#a0522d", "Fête et animation": "#1f6f78", "Autre": "#6b7a79"};
 const colorOf = p => catColors[p.category] || catColors["Autre"];
 
-const map = L.map("map").setView([46.6, 2.5], 6);
+// Zone utile : métropole + outre-mer (pas de répétition du monde sur les côtés)
+const map = L.map("map", {minZoom: 4, maxBounds: [[-27, -68], [53, 62]], maxBoundsViscosity: 1.0}).setView([46.6, 2.5], 6);
 // --- Mobile : bandeau du haut, carte, liste repliable en bas ---
 const mobile = matchMedia("(max-width:800px)");
 const B = document.body;
@@ -346,7 +347,7 @@ function placeFooter() {  // sur téléphone, le pied de page se trouve en bas d
 mobile.addEventListener("change", placeFooter); placeFooter();
 let resizeFrame = 0;
 new ResizeObserver(() => { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => map.invalidateSize()); }).observe($("map"));
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18, attribution: "© OpenStreetMap"}).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 18, noWrap: true, attribution: "© OpenStreetMap"}).addTo(map);
 const cluster = L.markerClusterGroup({showCoverageOnHover: false, chunkedLoading: true}).addTo(map);
 let features = [], items = [], me = null, meMarker = null, commune = null, scope = {type: "view"};
 let loaded = null, reqId = 0, moveTimer = null, fallback = false;
