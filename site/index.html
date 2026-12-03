@@ -69,7 +69,7 @@ header{position:relative;z-index:1100}
 #sugg small{color:#4b5b5a}
 #communes-seo p{max-height:28vh;overflow:auto;margin:.4rem 0 0}
 footer{padding:.4rem 1rem;font-size:.78rem;background:var(--tuffeau)}
-.mbar,#m-full,#sheet-toggle{display:none}
+.mbar,#m-full,#grip{display:none}
 #sheethead{display:block}
 @media (max-width:800px){
   html,body{height:100%;overflow:hidden}
@@ -91,9 +91,13 @@ footer{padding:.4rem 1rem;font-size:.78rem;background:var(--tuffeau)}
   main{flex:1;min-height:0;flex-direction:column}
   #map{order:0;flex:1 1 0;min-height:0;height:auto;position:relative;box-shadow:none}
   #side{order:1;flex:none;width:auto;border-right:0;border-top:1px solid var(--line);overflow:hidden}
-  #sheethead{display:flex;align-items:center;position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--line)}
-  #sheethead #count{flex:1;border-bottom:0}
-  #sheet-toggle{display:block;flex:none;width:2.4rem;height:2.4rem;margin-right:.5rem;padding:0;border:1px solid var(--loire);border-radius:50%;background:#fff;color:var(--loire);font-size:1rem;line-height:1;cursor:pointer}
+  #sheethead{display:flex;flex-direction:column;position:sticky;top:0;z-index:3;background:#fff;border-bottom:1px solid var(--line);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+  #sheethead #count{border-bottom:0;padding-top:0}
+  #grip{display:block;height:20px;position:relative;outline:0}
+  #grip::before{content:"";position:absolute;left:50%;top:8px;width:42px;height:5px;margin-left:-21px;border-radius:3px;background:#b9c4c3}
+  #grip:focus-visible::before{background:var(--loire)}
+  body.drag #map{transition:none}
+  body.snap #map{transition:flex-basis .2s ease-out}
   #list{overflow:visible;flex:none}
   body:not(.lopen) #list li:nth-child(n+2),body:not(.lopen) #ctx,body:not(.lopen) #foot{display:none}
   body.lopen #map{flex:0 0 40vh;flex-basis:40dvh}
@@ -199,7 +203,7 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
   </div>
 </header>
 <main>
-  <aside id="side"><div id="sheethead"><div id="count" role="status">Chargement…</div><button type="button" id="sheet-toggle" aria-expanded="false" aria-label="Afficher plus d’événements">▲</button></div><div id="znote" role="status"></div><div id="ctx"></div><ul id="list"></ul></aside>
+  <aside id="side"><div id="sheethead"><div id="grip" role="button" tabindex="0" aria-expanded="false" aria-label="Afficher plus d’événements : tirer vers le haut"></div><div id="count" role="status">Chargement…</div></div><div id="znote" role="status"></div><div id="ctx"></div><ul id="list"></ul></aside>
   <div id="map"></div>
 </main>
 <footer id="foot">
@@ -327,16 +331,62 @@ const B = document.body;
 function setView(fopen, lopen, fs) {
   B.classList.toggle("fopen", fopen); B.classList.toggle("lopen", lopen); B.classList.toggle("fs", fs);
   $("m-filters").setAttribute("aria-expanded", String(fopen));
-  $("sheet-toggle").setAttribute("aria-expanded", String(lopen));
-  $("sheet-toggle").textContent = lopen ? "▼" : "▲";
-  $("sheet-toggle").setAttribute("aria-label", lopen ? "Réduire la liste des événements" : "Afficher plus d’événements");
+  $("grip").setAttribute("aria-expanded", String(lopen));
+  $("grip").setAttribute("aria-label", lopen ? "Réduire la liste : tirer vers le bas" : "Afficher plus d’événements : tirer vers le haut");
   $("m-full").setAttribute("aria-pressed", String(fs));
   $("m-full").textContent = fs ? "⤡" : "⤢";
   $("m-full").setAttribute("aria-label", fs ? "Réduire la carte" : "Afficher la carte en grand");
   $("m-full").title = fs ? "Réduire la carte" : "Carte en grand";
 }
 $("m-filters").addEventListener("click", () => setView(!B.classList.contains("fopen"), false, false));
-$("sheet-toggle").addEventListener("click", () => setView(false, !B.classList.contains("lopen"), false));
+// Liste en bas : on la tire avec le doigt (elle suit le doigt), un simple appui fonctionne aussi
+let dragging = null, justDragged = 0;
+const sheetMax = () => B.clientHeight * 0.4;                    // hauteur de la carte quand la liste est ouverte
+function sheetMin() {                                            // hauteur de la carte quand la liste est repliée
+  const side = $("side"), first = $("list").querySelector("li");
+  return document.querySelector("main").clientHeight - $("sheethead").offsetHeight - (first ? first.offsetHeight : 0) - 1;
+}
+function dragStart(e, fromHead) {
+  if (!mobile.matches || B.classList.contains("fs") || e.touches.length !== 1) return;
+  const open = B.classList.contains("lopen");
+  if (!fromHead && !(open && $("side").scrollTop <= 0)) return;
+  const t = e.target; ["touchmove", "touchend", "touchcancel"].forEach((n, i) => t.addEventListener(n, i ? dragEnd : dragMove, {passive: false}));
+  dragging = {t, y0: e.touches[0].clientY, t0: e.timeStamp, open, fromHead, active: false, h0: $("map").offsetHeight, min: 0, max: 0, h: 0, lastY: e.touches[0].clientY, lastT: e.timeStamp, v: 0};
+}
+function dragMove(e) {
+  const d = dragging; if (!d) return;
+  const y = e.touches[0].clientY, dy = y - d.y0;
+  if (!d.active) {
+    if (Math.abs(dy) < 8) return;
+    if (!d.fromHead && dy < 0) { dragging = null; return; }       // dans la liste, seul le geste vers le bas replie
+    d.active = true; d.min = sheetMax(); d.max = d.open ? sheetMin() : d.h0;
+    if (!d.open) { d.max = d.h0; d.min = sheetMax(); }
+    B.classList.add("drag", "lopen"); B.classList.remove("fopen", "snap");
+  }
+  e.preventDefault();
+  d.h = Math.max(d.min, Math.min(d.max, d.h0 + dy));
+  $("map").style.flex = "0 0 " + d.h + "px";
+  const dt = e.timeStamp - d.lastT; if (dt > 0) { d.v = (y - d.lastY) / dt; d.lastY = y; d.lastT = e.timeStamp; }
+}
+function dragEnd(e) {
+  const d = dragging; dragging = null;
+  if (d) { d.t.removeEventListener("touchmove", dragMove); d.t.removeEventListener("touchend", dragEnd); d.t.removeEventListener("touchcancel", dragEnd); }
+  if (!d || !d.active) return;
+  if (e.cancelable) e.preventDefault();
+  justDragged = Date.now();
+  const moved = d.h - d.h0;                                       // > 0 : la carte grandit = la liste se replie
+  let wantOpen = d.open;
+  if (Math.abs(d.v) > 0.35) wantOpen = d.v < 0; else if (Math.abs(moved) > 50) wantOpen = moved < 0;
+  const target = wantOpen ? d.min : d.max;
+  B.classList.remove("drag"); B.classList.add("snap");
+  $("map").style.flex = "0 0 " + target + "px";
+  setTimeout(() => { $("map").style.flex = ""; B.classList.remove("snap"); setView(false, wantOpen, false); if (!wantOpen) $("side").scrollTop = 0; }, 220);
+}
+$("sheethead").addEventListener("touchstart", e => dragStart(e, true), {passive: true});
+$("side").addEventListener("touchstart", e => { if (!e.target.closest("#sheethead")) dragStart(e, false); }, {passive: true});
+function toggleSheet() { if (Date.now() - justDragged < 400) return; setView(false, !B.classList.contains("lopen"), false); $("side").scrollTop = 0; }
+$("sheethead").addEventListener("click", toggleSheet);
+$("grip").addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSheet(); } });
 $("m-full").addEventListener("click", () => setView(false, false, !B.classList.contains("fs")));
 $("m-add").addEventListener("click", () => { setView(false, false, false); $("add").click(); });
 $("m-near").addEventListener("click", () => { setView(false, false, false); $("near").click(); });
