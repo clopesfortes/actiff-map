@@ -103,6 +103,7 @@ footer{padding:.4rem 1rem;font-size:.78rem;background:var(--tuffeau)}
   body.lopen #map{flex:0 0 40vh;flex-basis:40dvh}
   body.lopen #side{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
   body.fs #side{display:none}
+  body:not(.lopen) #list img.thumb{display:none}   /* sur téléphone, vignettes seulement quand la liste est ouverte */
   #foot{border-top:1px solid var(--line)}
 }
 </style>
@@ -131,6 +132,7 @@ input,select,button.near{border-radius:999px;padding:.45rem .9rem}
 #shareview{flex:none;margin-right:.6rem;padding:.3rem .5rem}
 #list li{position:relative}
 #list li button.card{padding-right:2.9rem}
+#list li img.thumb{flex:none;width:48px;height:48px;object-fit:cover;border-radius:8px;background:var(--paper)}
 #list li button.star{position:absolute;top:.85rem;right:.85rem;width:2.3rem;height:2.3rem;padding:0;border:0;border-radius:50%;background:none;font-size:1.35rem;line-height:1;color:#b08a00;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #list li button.star:hover{background:var(--paper)}
 .acts .star{display:inline-flex;align-items:center;padding:.2rem .6rem;border:1px solid var(--line);border-radius:999px;background:#fff;color:#8a6d00;font-size:1.05rem;line-height:1.2;cursor:pointer}
@@ -656,7 +658,8 @@ function renderList() {
     b.type = "button"; b.className = "card"; b.style.setProperty("--c", col);
     b.innerHTML = `<span class="badge"><b>${day.getDate()}</b><small>${esc(day.toLocaleDateString("fr-FR", {month: "short"}).replace(".", ""))}</small></span>` +
       `<span class="body"><span class="t">${esc(it.p.title)}</span><span class="m"><i class="dot" style="background:${col}"></i>${esc(it.p.category || "Autre")} · ${esc(it.p.locality)}` +
-      `${it.p.source === "Visiteur" ? " · proposé par un visiteur" : ""}${it.dist != null ? " · " + it.dist.toFixed(1).replace(".", ",") + " km" : ""}</span><span class="m">${whenCard(d, it.eff)}</span></span>`;
+      `${it.p.source === "Visiteur" ? " · proposé par un visiteur" : ""}${it.dist != null ? " · " + it.dist.toFixed(1).replace(".", ",") + " km" : ""}</span><span class="m">${whenCard(d, it.eff)}</span></span>` +
+      (/^https:\/\//i.test(it.p.image || "") ? `<img class="thumb" src="${esc(it.p.image)}" alt="" width="48" height="48" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
     b.addEventListener("click", () => {
       if (fav) { goToFav(it.p); return; }
       selectPlace(it); showItem(it);
