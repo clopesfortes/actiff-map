@@ -443,6 +443,22 @@ function range(period) {
   if (period === "7" || period === "30") { to.setDate(now.getDate() + Number(period)); return [iso(from), iso(to)]; }
   return null;
 }
+// Date à montrer pour un événement : celle qui correspond à la période choisie (ou la prochaine à venir)
+function pickSlot(dates, r) {
+  const from = r ? r[0] : iso(new Date()), to = r ? r[1] : null;
+  let best = null, bestEff = "";
+  for (const d of dates) {
+    if (d.end < from || (to && d.start > to)) continue;
+    const eff = d.start > from ? d.start : from;
+    if (!best || eff < bestEff) { best = d; bestEff = eff; }
+  }
+  return best ? {slot: best, eff: bestEff} : {slot: dates[0], eff: dates[0].start};
+}
+function whenCard(slot, eff) {
+  const today = iso(new Date());
+  if (slot.start < today && slot.end > slot.start) return `En cours · jusqu’au ${fmt(slot.end)}`;
+  return when(slot);
+}
 const when = d => (d.start === d.end ? fmt(d.start) : `${fmt(d.start)} → ${fmt(d.end)}`) + (d.time ? ` à ${esc(d.time)}` : "");
 
 const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -455,9 +471,13 @@ function actions(p, lat, lon, url) {
     `<button type="button" class="share" data-id="${esc(p.id)}" aria-label="Partager cet événement" title="Partager">${SHARE_ICON}</button></div>` +
     (ok && p.source === "Visiteur" ? `<div class="go-note">Position approximative (centre de la commune)</div>` : "");
 }
+function popupDates(dates) {   // seulement les dates à venir (les 5 premières)
+  const today = iso(new Date()), up = dates.filter(d => d.end >= today), list = (up.length ? up : dates).slice().sort((a, b) => a.start < b.start ? -1 : 1);
+  return list.slice(0, 5).map(when).join("<br>") + (list.length > 5 ? `<br><i>+ ${list.length - 5} autres dates</i>` : "");
+}
 function popup(p, lat, lon) {
   const url = httpOnly(p.url), img = httpOnly(p.image);
-  return `<div class="pop"><h2>${esc(p.title)}</h2><p><span class="c">${esc(p.category || "Autre")}</span>${esc(p.locality)}</p><p>${p.dates.map(when).join("<br>")}</p>` +
+  return `<div class="pop"><h2>${esc(p.title)}</h2><p><span class="c">${esc(p.category || "Autre")}</span>${esc(p.locality)}</p><p>${popupDates(p.dates)}</p>` +
     (img ? `<img src="${esc(img)}" alt="" loading="lazy">` : "") +
     (p.description ? `<p>${esc(p.description)}${p.description.length >= 300 ? "…" : ""}</p>` : "") +
     actions(p, lat, lon, url) +
@@ -523,18 +543,21 @@ async function fetchZone(force) {
 }
 
 function render() {
+  const todayIso = iso(new Date());
   const q = norm($("q").value.trim()), r = range($("period").value), cat = $("cat").value, radius = Number($("radius").value);
   items = [];
   for (const f of features) {
     const p = f.properties, [lon, lat] = f.geometry.coordinates;
     if (!commune && q && !norm(p.title + " " + p.locality).includes(q)) continue;
     if (cat && (p.category || "Autre") !== cat) continue;
-    if (r && !p.dates.some(d => d.start <= r[1] && d.end >= r[0])) continue;
+    if (r ? !p.dates.some(d => d.start <= r[1] && d.end >= r[0]) : !p.dates.some(d => d.end >= todayIso)) continue;
     const dist = me ? km(me, [lat, lon]) : null;
     if (me && radius && dist > radius) continue;
-    items.push({f, p, lat, lon, dist});
+    const {slot, eff} = pickSlot(p.dates, r);
+    items.push({f, p, lat, lon, dist, slot, eff});
   }
   if (me) items.sort((a, b) => a.dist - b.dist);
+  else items.sort((a, b) => a.eff < b.eff ? -1 : a.eff > b.eff ? 1 : 0);
   cluster.clearLayers();
   for (const it of items) {
     const visitor = it.p.source === "Visiteur";
@@ -562,12 +585,12 @@ function renderList() {
     : `${shown.length} événement${shown.length > 1 ? "s" : ""} ${what}`;
   list.innerHTML = "";
   for (const it of shown.slice(0, 150)) {
-    const d = it.p.dates[0], col = colorOf(it.p), day = new Date(d.start + "T00:00");
+    const d = it.slot, col = colorOf(it.p), day = new Date(it.eff + "T00:00");
     const li = document.createElement("li"), b = document.createElement("button");
     b.type = "button"; b.className = "card"; b.style.setProperty("--c", col);
     b.innerHTML = `<span class="badge"><b>${day.getDate()}</b><small>${esc(day.toLocaleDateString("fr-FR", {month: "short"}).replace(".", ""))}</small></span>` +
       `<span class="body"><span class="t">${esc(it.p.title)}</span><span class="m"><i class="dot" style="background:${col}"></i>${esc(it.p.category || "Autre")} · ${esc(it.p.locality)}` +
-      `${it.p.source === "Visiteur" ? " · proposé par un visiteur" : ""}${it.dist != null ? " · " + it.dist.toFixed(1).replace(".", ",") + " km" : ""}</span><span class="m">${when(d)}</span></span>`;
+      `${it.p.source === "Visiteur" ? " · proposé par un visiteur" : ""}${it.dist != null ? " · " + it.dist.toFixed(1).replace(".", ",") + " km" : ""}</span><span class="m">${whenCard(d, it.eff)}</span></span>`;
     b.addEventListener("click", () => {
       selectPlace(it);
       cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup());
@@ -647,7 +670,7 @@ const eventLink = id => location.origin + location.pathname + "#e=" + encodeURIC
 document.addEventListener("click", async ev => {
   const b = ev.target.closest(".share[data-id]"); if (!b) return;
   const it = items.find(x => x.p.id === b.dataset.id); if (!it) return;
-  const d = it.p.dates[0], link = eventLink(it.p.id);
+  const d = it.slot, link = eventLink(it.p.id);
   const text = `${it.p.title} – ${it.p.locality}, ${fmt(d.start)}. Trouvé sur ACTIFF, la carte des événements en France.`;
   try {
     if (navigator.share) { await navigator.share({title: it.p.title, text, url: link}); return; }
