@@ -126,6 +126,15 @@ input,select,button.near{border-radius:999px;padding:.45rem .9rem}
 .body{display:flex;flex-direction:column;min-width:0}
 .body .t{font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .dot{display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.3rem}
+.crow{display:flex;align-items:center}
+.crow #count{flex:1;min-width:0}
+#shareview{flex:none;margin-right:.6rem;padding:.3rem .5rem}
+#list li{position:relative}
+#list li button.card{padding-right:2.9rem}
+#list li button.star{position:absolute;top:.85rem;right:.85rem;width:2.3rem;height:2.3rem;padding:0;border:0;border-radius:50%;background:none;font-size:1.35rem;line-height:1;color:#b08a00;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#list li button.star:hover{background:var(--paper)}
+.acts .star{display:inline-flex;align-items:center;padding:.2rem .6rem;border:1px solid var(--line);border-radius:999px;background:#fff;color:#8a6d00;font-size:1.05rem;line-height:1.2;cursor:pointer}
+.star[aria-pressed="true"]{color:#c98a00}
 #list li.more{padding:.7rem .9rem;font-size:.85rem;color:#4b5b5a}
 </style>
 <style>#znote{padding:.35rem .9rem;font-size:.8rem;color:#6a4b00;background:#fff8e6}#znote:empty{display:none}</style>
@@ -203,7 +212,7 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
   </div>
 </header>
 <main>
-  <aside id="side"><div id="sheethead"><div id="grip" role="button" tabindex="0" aria-expanded="false" aria-label="Afficher plus d’événements : tirer vers le haut"></div><div id="count" role="status">Chargement…</div></div><div id="znote" role="status"></div><div id="ctx"></div><ul id="list"></ul></aside>
+  <aside id="side"><div id="sheethead"><div id="grip" role="button" tabindex="0" aria-expanded="false" aria-label="Afficher plus d’événements : tirer vers le haut"></div><div class="crow"><div id="count" role="status">Chargement…</div><button type="button" class="share" id="shareview" aria-label="Partager cette vue de la carte" title="Partager cette vue"></button></div></div><div id="znote" role="status"></div><div id="ctx"></div><ul id="list"></ul></aside>
   <div id="map"></div>
 </main>
 <footer id="foot">
@@ -461,6 +470,48 @@ function whenCard(slot, eff) {
 }
 const when = d => (d.start === d.end ? fmt(d.start) : `${fmt(d.start)} → ${fmt(d.end)}`) + (d.time ? ` à ${esc(d.time)}` : "");
 
+// --- Favoris : enregistrés uniquement dans le navigateur de l'appareil ---
+const FAV_KEY = "actiff_fav", FAV_MAX = 200, known = new Map();
+function readFavs() { try { return JSON.parse(localStorage.getItem(FAV_KEY)) || {}; } catch (_) { return {}; } }
+function writeFavs(o) { try { localStorage.setItem(FAV_KEY, JSON.stringify(o)); } catch (_) {} }
+function pruneFavs() {   // retire les favoris dont toutes les dates sont passées
+  const t = iso(new Date()), o = readFavs(); let ch = false;
+  for (const id of Object.keys(o)) if (!(o[id].dates || []).some(d => d.end >= t)) { delete o[id]; ch = true; }
+  if (ch) writeFavs(o);
+  return o;
+}
+const isFav = id => !!readFavs()[id];
+const starButton = id => { const on = isFav(id); return `<button type="button" class="star" data-id="${esc(id)}" aria-pressed="${on}" aria-label="${on ? "Retirer des favoris" : "Ajouter aux favoris"}" title="${on ? "Retirer des favoris" : "Ajouter aux favoris"}">${on ? "★" : "☆"}</button>`; };
+function paintStars(id) {
+  const on = isFav(id);
+  document.querySelectorAll(".star").forEach(b => { if (b.dataset.id !== id) return;
+    b.textContent = on ? "★" : "☆"; b.setAttribute("aria-pressed", String(on));
+    const l = on ? "Retirer des favoris" : "Ajouter aux favoris"; b.setAttribute("aria-label", l); b.title = l; });
+}
+function toggleFav(id) {
+  const o = readFavs();
+  if (o[id]) delete o[id];
+  else {
+    const k = known.get(id); if (!k) return;
+    if (Object.keys(o).length >= FAV_MAX) { note("Limite de " + FAV_MAX + " favoris atteinte : retirez-en un pour en ajouter."); return; }
+    const t = iso(new Date()), up = k.p.dates.filter(d => d.end >= t).slice(0, 10);
+    o[id] = {id, title: k.p.title, locality: k.p.locality, lat: k.lat, lon: k.lon, category: k.p.category || "Autre", source: k.p.source, url: k.p.url || "", dates: up.length ? up : k.p.dates.slice(0, 10)};
+  }
+  writeFavs(o); paintStars(id);
+  if (scope.type === "fav") renderList(); else $("ctx").innerHTML = ctxHtml();
+}
+function favItems() {
+  const o = pruneFavs();
+  return Object.values(o).map(f => { const {slot, eff} = pickSlot(f.dates, null); return {p: f, lat: f.lat, lon: f.lon, dist: me ? km(me, [f.lat, f.lon]) : null, slot, eff}; })
+    .sort((a, b) => a.eff < b.eff ? -1 : a.eff > b.eff ? 1 : 0);
+}
+async function goToFav(f) {
+  scope = {type: "view"}; commune = null; map.closePopup();
+  if (await openEvent(f.id)) return;
+  map.setView([f.lat, f.lon], 15, {animate: false});
+  L.popup({maxWidth: 280}).setLatLng([f.lat, f.lon]).setContent(popup({...f, description: "", image: ""}, f.lat, f.lon)).openOn(map);
+  fetchZone(true);
+}
 const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
 function actions(p, lat, lon, url) {
@@ -468,7 +519,8 @@ function actions(p, lat, lon, url) {
   const go = ok ? `<details class="goto"><summary>Y aller</summary><div>${a("https://www.google.com/maps/dir/?api=1&destination=" + ll, "Google Maps")}${a("https://waze.com/ul?ll=" + ll + "&navigate=yes", "Waze")}` +
     (isApple ? a(`https://maps.apple.com/?daddr=${lat},${lon}&dirflg=d`, "Apple Plans") : "") + `</div></details>` : "";
   return `<div class="acts">` + (url ? `<a class="more" href="${esc(url)}" target="_blank" rel="noopener">Plus d’informations</a>` : "") + go +
-    `<button type="button" class="share" data-id="${esc(p.id)}" aria-label="Partager cet événement" title="Partager">${SHARE_ICON}</button></div>` +
+    `<button type="button" class="share" data-id="${esc(p.id)}" aria-label="Partager cet événement" title="Partager">${SHARE_ICON}</button>` +
+    starButton(p.id) + `</div>` +
     (ok && p.source === "Visiteur" ? `<div class="go-note">Position approximative (centre de la commune)</div>` : "");
 }
 function popupDates(dates) {   // seulement les dates à venir (les 5 premières)
@@ -476,6 +528,7 @@ function popupDates(dates) {   // seulement les dates à venir (les 5 premières
   return list.slice(0, 5).map(when).join("<br>") + (list.length > 5 ? `<br><i>+ ${list.length - 5} autres dates</i>` : "");
 }
 function popup(p, lat, lon) {
+  known.set(p.id, {p, lat, lon});
   const url = httpOnly(p.url), img = httpOnly(p.image);
   return `<div class="pop"><h2>${esc(p.title)}</h2><p><span class="c">${esc(p.category || "Autre")}</span>${esc(p.locality)}</p><p>${popupDates(p.dates)}</p>` +
     (img ? `<img src="${esc(img)}" alt="" loading="lazy">` : "") +
@@ -490,6 +543,10 @@ function inScope(it) {
   if (scope.type === "commune") return norm(it.p.locality) === scope.key;
   if (scope.type === "place") return sameSpot(it, scope);
   return map.getBounds().contains([it.lat, it.lon]);
+}
+function showItem(it) {   // ouvre la fiche : tout de suite si le point est visible, sinon après avoir zoomé sur son groupe
+  if (map.hasLayer(it.marker)) it.marker.openPopup();
+  else cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup());
 }
 function selectPlace(it) {
   scope = {type: "place", lat: it.lat, lon: it.lon, key: norm(it.p.locality), name: it.p.locality};
@@ -569,18 +626,27 @@ function render() {
   renderList();
 }
 
-function renderList() {
-  if (map.getZoom() < MIN_ZOOM && !fallback) return;
-  const shown = items.filter(inScope), list = $("list"), place = scope.type === "place";
+function ctxHtml() {
+  const fav = scope.type === "fav", place = scope.type === "place", nf = Object.keys(pruneFavs()).length;
   const crumbs = ["France"];
-  if (scope.type !== "view") crumbs.push(`<b>${esc(scope.name)}</b>`);
+  if (fav) crumbs.push("<b>Mes favoris</b>");
+  else if (scope.type !== "view") crumbs.push(`<b>${esc(scope.name)}</b>`);
   if (place) crumbs.push("ce lieu");
   let actions = "";
   if (place) actions += `<button type="button" class="chip" data-act="commune">Voir toute la commune (${items.filter(x => norm(x.p.locality) === scope.key).length})</button>`;
   if (scope.type !== "view") actions += `<button type="button" class="chip" data-act="back">← Retour à la zone visible</button>`;
-  $("ctx").innerHTML = `<div class="crumb">${crumbs.join(" › ")}</div>` + (actions ? `<div class="chips">${actions}</div>` : "");
-  const what = scope.type === "view" ? "dans la zone visible" : place ? "à cet endroit" : "dans la commune";
-  $("count").textContent = shown.length === 0
+  if (!fav && nf) actions += `<button type="button" class="chip" data-act="favs">★ Mes favoris (${nf})</button>`;
+  return `<div class="crumb">${crumbs.join(" › ")}</div>` + (actions ? `<div class="chips">${actions}</div>` : "");
+}
+function renderList() {
+  const fav = scope.type === "fav";
+  if (map.getZoom() < MIN_ZOOM && !fallback && !fav) return;
+  const shown = fav ? favItems() : items.filter(inScope), list = $("list");
+  $("ctx").innerHTML = ctxHtml();
+  const what = scope.type === "view" ? "dans la zone visible" : scope.type === "place" ? "à cet endroit" : "dans la commune";
+  $("count").textContent = fav
+    ? (shown.length ? `${shown.length} favori${shown.length > 1 ? "s" : ""}` : "Aucun favori : touchez l’étoile ☆ d’un événement pour le garder ici.")
+    : shown.length === 0
     ? (scope.type === "view" ? "Aucun événement dans cette zone : déplacez ou dézoomez la carte." : "Aucun événement ici pour ces filtres.")
     : `${shown.length} événement${shown.length > 1 ? "s" : ""} ${what}`;
   list.innerHTML = "";
@@ -592,16 +658,18 @@ function renderList() {
       `<span class="body"><span class="t">${esc(it.p.title)}</span><span class="m"><i class="dot" style="background:${col}"></i>${esc(it.p.category || "Autre")} · ${esc(it.p.locality)}` +
       `${it.p.source === "Visiteur" ? " · proposé par un visiteur" : ""}${it.dist != null ? " · " + it.dist.toFixed(1).replace(".", ",") + " km" : ""}</span><span class="m">${whenCard(d, it.eff)}</span></span>`;
     b.addEventListener("click", () => {
-      selectPlace(it);
-      cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup());
+      if (fav) { goToFav(it.p); return; }
+      selectPlace(it); showItem(it);
     });
-    li.appendChild(b); list.appendChild(li);
+    li.appendChild(b); li.insertAdjacentHTML("beforeend", starButton(it.p.id)); known.set(it.p.id, {p: it.p, lat: it.lat, lon: it.lon});
+    list.appendChild(li);
   }
   if (shown.length > 150) { const li = document.createElement("li"); li.className = "more"; li.textContent = `… et ${shown.length - 150} autres : zoomez sur la carte ou ajoutez un filtre.`; list.appendChild(li); }
 }
 
 $("ctx").addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
+  if (b.dataset.act === "favs") { scope = {type: "fav"}; commune = null; map.closePopup(); renderList(); $("side").scrollTop = 0; return; }
   if (b.dataset.act === "commune") {
     const it = items.find(x => norm(x.p.locality) === scope.key);
     if (it && !communes.has(scope.key)) communes.set(scope.key, {name: it.p.locality, lat: it.lat, lon: it.lon, count: 0});
@@ -666,6 +734,45 @@ $("q").addEventListener("keydown", ev => {
 sugg.addEventListener("mousedown", ev => { const li = ev.target.closest("li"); if (li) { ev.preventDefault(); choose(li.dataset.k); } });
 document.addEventListener("click", ev => { if (!ev.target.closest(".combo")) hideSugg(); });
 
+document.addEventListener("click", ev => {
+  const b = ev.target.closest(".star[data-id]"); if (!b) return;
+  ev.stopPropagation(); toggleFav(b.dataset.id);
+});
+// --- Dernière vue retenue + lien de partage de la vue ---
+const VIEW_KEY = "actiff_view";
+let interacted = false;
+function saveView() {
+  if (!interacted || me) return;      // la position GPS n'est jamais enregistrée
+  try { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({lat: +c.lat.toFixed(4), lng: +c.lng.toFixed(4), z: map.getZoom(), p: $("period").value, c: $("cat").value})); } catch (_) {}
+}
+function applyView(v) {
+  if (!v || !isFinite(v.lat) || !isFinite(v.lng) || !isFinite(v.z)) return false;
+  if ([...$("period").options].some(o => o.value === v.p)) $("period").value = v.p;
+  if (!v.c || CATS.includes(v.c)) $("cat").value = v.c || "";
+  map.setView([v.lat, v.lng], Math.max(map.getMinZoom(), Math.min(18, Math.round(v.z))), {animate: false});
+  return true;
+}
+function readView() { try { return JSON.parse(localStorage.getItem(VIEW_KEY)); } catch (_) { return null; } }
+function viewLink() {
+  const c = map.getCenter();
+  return location.origin + location.pathname + `#v=${c.lat.toFixed(3)},${c.lng.toFixed(3)},${map.getZoom()},${$("period").value},${encodeURIComponent($("cat").value)}`;
+}
+function parseView(t) { const a = decodeURIComponent(t).split(","); return {lat: parseFloat(a[0]), lng: parseFloat(a[1]), z: parseInt(a[2], 10), p: a[3] || "all", c: a[4] || ""}; }
+["pointerdown", "wheel", "keydown"].forEach(n => map.getContainer().addEventListener(n, () => { interacted = true; }, {passive: true}));
+map.on("moveend", () => saveView());
+["period", "cat"].forEach(id => $(id).addEventListener("change", () => { interacted = true; saveView(); }));
+$("shareview").innerHTML = SHARE_ICON;
+$("shareview").addEventListener("click", async ev => {
+  ev.stopPropagation();
+  const b = ev.currentTarget, link = viewLink(), per = $("period").selectedOptions[0].textContent.toLowerCase(), cat = $("cat").value;
+  const text = `Événements ${cat ? "« " + cat + " » " : ""}(${per}) sur ACTIFF, la carte des événements en France.`;
+  try {
+    if (navigator.share) { await navigator.share({title: "ACTIFF", text, url: link}); return; }
+    await navigator.clipboard.writeText(`${text} ${link}`);
+    const old = b.innerHTML; b.textContent = "Lien copié ✓";
+    setTimeout(() => { b.innerHTML = old; }, 2000);
+  } catch (_) { /* partage annulé */ }
+});
 const eventLink = id => location.origin + location.pathname + "#e=" + encodeURIComponent(id);
 document.addEventListener("click", async ev => {
   const b = ev.target.closest(".share[data-id]"); if (!b) return;
@@ -686,12 +793,14 @@ async function openEvent(id) {
     map.setView([row.lat, row.lon], 15, {animate: false});
     await fetchZone(true);
     const it = items.find(x => x.p.id === row.id);
-    if (it) { selectPlace(it); cluster.zoomToShowLayer(it.marker, () => it.marker.openPopup()); }
+    if (it) { selectPlace(it); showItem(it); }
     else L.popup({maxWidth: 280}).setLatLng([row.lat, row.lon]).setContent(popup(rowToFeature(row).properties, row.lat, row.lon)).openOn(map);
     return true;
   } catch (_) { return false; }
 }
 async function applyHash() {
+  const mv = location.hash.match(/^#v=(.+)$/);
+  if (mv) { const v = parseView(mv[1]); if (applyView(v)) { fetchZone(true); return true; } }
   const me_ = location.hash.match(/^#e=(.+)$/);
   if (me_) return openEvent(decodeURIComponent(me_[1]));
   const mr = location.hash.match(/^#r=(.+)$/);
@@ -799,7 +908,11 @@ helpDlg.addEventListener("click", ev => { if (ev.target === helpDlg) helpDlg.clo
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
 window.addEventListener("online", () => fetchZone(true));
 
-(async () => { if (!(await applyHash())) fetchZone(true); })();
+(async () => {
+  if (await applyHash()) return;
+  if (!location.hash) applyView(readView());     // sinon : retrouver la dernière vue
+  fetchZone(true);
+})();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "674e1cc977d34f559e044181c46bbfbe"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
