@@ -214,7 +214,8 @@ def main():
             import themes
             cutoff = (datetime.now(timezone.utc) - timedelta(days=STALE_DAYS)).isoformat()
             themes_info = themes.generate(*supabase, date.today(), cutoff, config.ROOT / "site", to_feature)
-            print(f"Pages de thèmes : {themes_info['counts'] or 'aucune (pas assez d événements)'}")
+            print("Pages de thèmes : " + ("; ".join(f"{k} = {v}" for k, v in themes_info["counts"].items()) or "aucune (pas assez d'événements)")
+                  + f" ({len(themes_info['urls'])} pages)")
         except Exception as error:  # ne bloque jamais la collecte
             print(f"ATTENTION : pages de thèmes non générées ({type(error).__name__} : {error})")
     try:

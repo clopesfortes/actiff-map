@@ -1,13 +1,16 @@
 """Pages « thèmes » (marchés de Noël, réveillon, carnavals…) : générées chaque nuit à partir de la base,
 pour toute la France. Une page n'existe que s'il y a assez d'événements à venir (donc elle suit la saison)."""
 import shutil
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 
 import pages
+import regions
 import supabase_client as sb
-from pages import BRAND, MIN_EVENTS, SITE_URL, esc, key, next_start, region_prefix, render
+from pages import BRAND, MIN_EVENTS, SITE_URL, dep_label, esc, key, next_start, region_prefix, render
 
+MIN_DEP = 4        # nombre minimal d'événements pour la page « thème × département »
+MIN_COMMUNE = 3    # … et « thème × commune »
 NOTE = " Liste établie à partir des sources ouvertes DATAtourisme et OpenAgenda ; elle n’est pas exhaustive."
 
 THEMES = [
@@ -56,13 +59,17 @@ def _in_window(f, window):
     return any(d["start"] <= b and d["end"] >= a for d in f["properties"]["dates"])
 
 
+def _slug(text):
+    return key(text).replace(" ", "-")
+
+
 def generate(url, api_key, today, seen_since, site, to_feature):
-    """Écrit site/theme/*.html. Retourne {'urls': [...], 'links': [...], 'counts': {...}}."""
+    """Écrit site/theme/*.html. Retourne {'urls', 'links', 'counts', 'by_commune', 'by_dep'}."""
     folder = site / "theme"
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True, exist_ok=True)
     today_iso = today.isoformat()
-    built = []   # (theme, feats, par région)
+    built = []
     for th in THEMES:
         rows = sb.fetch_theme(url, api_key, today_iso, seen_since, th["kw"])
         feats = [to_feature(r) for r in rows]
@@ -73,36 +80,87 @@ def generate(url, api_key, today, seen_since, site, to_feature):
         if len(feats) < MIN_EVENTS:
             continue
         feats.sort(key=lambda f: next_start(f, today_iso))
-        by_reg = defaultdict(list)
-        for f in feats:
-            if f["properties"].get("region"):
-                by_reg[f["properties"]["region"]].append(f)
-        built.append((th, feats, {r: fs for r, fs in by_reg.items() if len(fs) >= MIN_EVENTS}))
+        built.append((th, feats))
 
     urls, links, counts = [], [], {}
-    others = lambda th: " · ".join(f'<a href="{o["slug"]}.html">{esc(o["name"])}</a>' for o, _, _ in built if o is not th)
-    for th, feats, by_reg in built:
-        n, name = len(feats), th["name"]
-        reg_links = " · ".join(f'<a href="{th["slug"]}-{key(r).replace(" ", "-")}.html">{esc(r)} ({len(fs)})</a>' for r, fs in sorted(by_reg.items()))
+    by_commune_links, by_dep_links = defaultdict(list), defaultdict(list)
+    others = lambda th: " · ".join(f'<a href="{o["slug"]}.html">{esc(o["name"])}</a>' for o, _ in built if o is not th)
+
+    def write(fname, title, desc, h1, intro, feats, extra, map_href=None):
+        (folder / fname).write_text(render(f"theme/{fname}", "../", title, desc, h1, intro, feats, extra, map_href=map_href), encoding="utf-8")
+        urls.append(f"{SITE_URL}/theme/{fname}")
+
+    for th, feats in built:
+        slug, name, q = th["slug"], th["name"], sb.quote(th["q"])
+        by_reg, by_dep, by_com = defaultdict(list), defaultdict(list), defaultdict(list)
+        names = defaultdict(Counter)
+        for f in feats:
+            p = f["properties"]
+            if p.get("region"):
+                by_reg[p["region"]].append(f)
+            if p.get("department"):
+                by_dep[p["department"]].append(f)
+                ck = (key(p["locality"]), p["department"])
+                if ck[0]:
+                    by_com[ck].append(f)
+                    names[ck][p["locality"]] += 1
+        by_reg = {r: fs for r, fs in by_reg.items() if len(fs) >= MIN_EVENTS}
+        by_dep = {d: fs for d, fs in by_dep.items() if len(fs) >= MIN_DEP}
+        by_com = {c: fs for c, fs in by_com.items() if len(fs) >= MIN_COMMUNE}
+        homonyms = Counter(c[0] for c in by_com)
+        dep_reg = {d: Counter(f["properties"].get("region") for f in fs).most_common(1)[0][0] for d, fs in by_dep.items()}
+        com_slug = {c: _slug(c[0]) + (f"-{c[1].lower()}" if homonyms[c[0]] > 1 else "") for c in by_com}
+        reg_file = lambda r: f"{slug}-{_slug(r)}.html"
+        dep_file = lambda d: f"{slug}-{_slug(regions.DEPARTMENT_NAMES.get(d, d))}.html"
+        com_file = lambda c: f"{slug}-{com_slug[c]}.html"
+        n = len(feats)
+
+        # France
+        reg_links = " · ".join(f'<a href="{reg_file(r)}">{esc(r)} ({len(fs)})</a>' for r, fs in sorted(by_reg.items()))
         extra = (f"<h2>Par région</h2><p class=\"m\">{reg_links}</p>" if reg_links else "") + \
                 (f"<h2>Autres thèmes</h2><p class=\"m\">{others(th)}</p>" if len(built) > 1 else "")
-        fname = f"theme/{th['slug']}.html"
-        (folder / f"{th['slug']}.html").write_text(render(
-            fname, "../", f"{name} : {n} événements à venir en France – {BRAND}",
-            f"{n} événements à venir : {name.lower()} partout en France. Dates, lieux et carte interactive {BRAND}.",
-            f"{name} en France", f"{n} événements à venir. {th['intro']}{NOTE}", feats, extra), encoding="utf-8")
-        urls.append(f"{SITE_URL}/{fname}")
-        links.append(f'<a href="theme/{th["slug"]}.html">{esc(name)} ({n})</a>')
-        counts[name] = n
+        write(f"{slug}.html", f"{name} : {n} événements à venir en France – {BRAND}",
+              f"{n} événements à venir : {name.lower()} partout en France. Dates, lieux et carte interactive {BRAND}.",
+              f"{name} en France", f"{n} événements à venir. {th['intro']}{NOTE}", feats, extra)
+        links.append(f'<a href="theme/{slug}.html">{esc(name)} ({n})</a>')
+
+        crumb = lambda *parts: '<p class="m">' + " › ".join(parts) + "</p>"
+        nat = f'<a href="{slug}.html">{esc(name)} : France</a>'
+        # Régions
         for r, fs in by_reg.items():
-            rs, pre = key(r).replace(" ", "-"), region_prefix(r)
-            rname = f"theme/{th['slug']}-{rs}.html"
-            more = f'<p class="m"><a href="{th["slug"]}.html">{esc(name)} : toute la France</a></p>' + \
-                   (f"<h2>Autres thèmes</h2><p class=\"m\">{others(th)}</p>" if len(built) > 1 else "")
-            (folder / f"{th['slug']}-{rs}.html").write_text(render(
-                rname, "../", f"{name} {pre} {r} : {len(fs)} événements à venir – {BRAND}",
-                f"{len(fs)} événements à venir {pre} {r} : {name.lower()}. Dates, lieux et carte interactive {BRAND}.",
-                f"{name} {pre} {r}", f"{len(fs)} événements à venir {pre} {r}. {th['intro']}{NOTE}", fs, more,
-                map_href=f"../#r={rs}&q={sb.quote(th['q'])}"), encoding="utf-8")
-            urls.append(f"{SITE_URL}/{rname}")
-    return {"urls": urls, "links": links, "counts": counts}
+            deps = [d for d in by_dep if dep_reg[d] == r]
+            kids = " · ".join(f'<a href="{dep_file(d)}">{esc(dep_label(d))} ({len(by_dep[d])})</a>' for d in sorted(deps))
+            extra = crumb(nat) + (f"<h2>Départements</h2><p class=\"m\">{kids}</p>" if kids else "") + \
+                    (f"<h2>Autres thèmes</h2><p class=\"m\">{others(th)}</p>" if len(built) > 1 else "")
+            pre = region_prefix(r)
+            write(reg_file(r), f"{name} {pre} {r} : {len(fs)} événements à venir – {BRAND}",
+                  f"{len(fs)} événements à venir {pre} {r} : {name.lower()}. Dates, lieux et carte interactive {BRAND}.",
+                  f"{name} {pre} {r}", f"{len(fs)} événements à venir {pre} {r}. {th['intro']}{NOTE}", fs, extra,
+                  map_href=f"../#r={_slug(r)}&q={q}")
+        # Départements
+        for d, fs in by_dep.items():
+            r = dep_reg[d]
+            up = [nat] + ([f'<a href="{reg_file(r)}">{esc(r)}</a>'] if r in by_reg else [])
+            coms = [c for c in by_com if c[1] == d]
+            kids = " · ".join(f'<a href="{com_file(c)}">{esc(names[c].most_common(1)[0][0])} ({len(by_com[c])})</a>'
+                              for c in sorted(coms, key=lambda c: names[c].most_common(1)[0][0]))
+            extra = crumb(*up) + (f"<h2>Communes</h2><p class=\"m\">{kids}</p>" if kids else "")
+            lab = dep_label(d)
+            write(dep_file(d), f"{name} : {lab} ({d}) – {len(fs)} événements à venir – {BRAND}",
+                  f"{len(fs)} événements à venir ({lab}, {d}) : {name.lower()}. Dates, lieux et carte interactive {BRAND}.",
+                  f"{name} : {lab} ({d})", f"{len(fs)} événements à venir. {th['intro']}{NOTE}", fs, extra,
+                  map_href=f"../#r={_slug(r)}&q={q}" if r else None)
+            by_dep_links[d].append((name, dep_file(d)))
+        # Communes
+        for c, fs in by_com.items():
+            d, cname = c[1], names[c].most_common(1)[0][0]
+            r = dep_reg.get(d)
+            up = [nat] + ([f'<a href="{reg_file(r)}">{esc(r)}</a>'] if r in by_reg else []) + \
+                 ([f'<a href="{dep_file(d)}">{esc(dep_label(d))}</a>'] if d in by_dep else [])
+            write(com_file(c), f"{name} : {cname} ({regions.DEPARTMENT_NAMES.get(d, d)}) – {len(fs)} événements à venir – {BRAND}",
+                  f"{len(fs)} événements à venir à {cname} : {name.lower()}. Dates, lieux et carte interactive {BRAND}.",
+                  f"{name} : {cname}", f"{len(fs)} événements à venir à {cname}. {th['intro']}{NOTE}", fs, crumb(*up),
+                  map_href=f"../#c={_slug(cname)}")
+            by_commune_links[c].append((name, com_file(c)))
+        counts[name] = {"événements": n, "régions": len(by_reg), "départements": len(by_dep), "communes": len(by_com)}
+    return {"urls": urls, "links": links, "counts": counts, "by_commune": dict(by_commune_links), "by_dep": dict(by_dep_links)}

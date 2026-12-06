@@ -148,9 +148,11 @@ def generate(features, site, indexed=None, themes=None):
         slug = k.replace(" ", "-") + (f"-{dep.lower()}" if homonyms[k] > 1 else "")
         terr, n = territory(feats[0]["properties"]), len(feats)
         cats = ", ".join(f"{c} {t.lower()}" for t, c in Counter(f["properties"].get("category") or "Autre" for f in feats).most_common(3))
+        tl = (themes or {}).get("by_commune", {}).get((k, dep), [])
+        text_extra = link_list("À la une", [f'<a href="../theme/{fn}">{esc(nm)}</a>' for nm, fn in tl])
         page = render(f"commune/{slug}.html", "../", f"Événements à {name} ({n} à venir) – {terr} – {BRAND}",
                       f"{n} événements à venir à {name} ({terr}) : dates, lieux et descriptions, avec la carte interactive {BRAND}.",
-                      f"Événements à {name}", f"{n} événements à venir à {name} ({terr}). Au programme : {cats}.", feats)
+                      f"Événements à {name}", f"{n} événements à venir à {name} ({terr}). Au programme : {cats}.", feats, text_extra)
         (site / "commune" / f"{slug}.html").write_text(page, encoding="utf-8")
         urls.append(f"{SITE_URL}/commune/{slug}.html")
         links.append(f'<a href="commune/{slug}.html">{esc(name)}</a>')
@@ -177,7 +179,8 @@ def generate(features, site, indexed=None, themes=None):
         label, n, slug = dep_label(dep), len(feats), dep_slug(dep)
         region = feats[0]["properties"].get("region") or ""
         back = f'<p class="m">Région : <a href="../region/{key(region).replace(" ", "-")}.html">{esc(region)}</a></p>' if region else ""
-        extra = back + link_list("Communes de ce département", commune_links([c for c in commune_pages if c["dep"] == dep]))
+        extra = back + link_list("À la une", [f'<a href="../theme/{fn}">{esc(nm)}</a>' for nm, fn in (themes or {}).get("by_dep", {}).get(dep, [])]) + \
+                link_list("Communes de ce département", commune_links([c for c in commune_pages if c["dep"] == dep]))
         fname = f"departement/{slug}.html"
         (site / "departement" / f"{slug}.html").write_text(render(
             fname, "../", f"Événements {label} ({dep}) : {n} à venir – {BRAND}",
