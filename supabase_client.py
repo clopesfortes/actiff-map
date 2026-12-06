@@ -67,6 +67,15 @@ def fetch_upcoming(url, key, today, seen_since, only_regions=None):
     return fetch_all(url, key, path)
 
 
+def fetch_theme(url, key, today, seen_since, keywords):
+    """Événements à venir dont le titre contient un des mots-clés (sans tenir compte des majuscules)."""
+    conds = ",".join(f"title.ilike.*{k}*" for k in keywords)
+    path = ("events?select=id,title,locality,lat,lon,dates,description,image,url,category,department,region"
+            f"&source=in.(DATAtourisme,OpenAgenda)&hidden=eq.false&last_end=gte.{today}&last_seen=gte.{quote(seen_since)}"
+            f"&or=({quote(conds, safe='(),.*')})&order=first_start.asc,id.asc")
+    return fetch_all(url, key, path)
+
+
 def patch_events(url, key, ids, body, chunk=80):
     """Modifie les mêmes champs sur une liste de fiches (par paquets)."""
     for start in range(0, len(ids), chunk):

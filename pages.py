@@ -39,7 +39,7 @@ def when(d):
 
 def card(f):
     p = f["properties"]
-    d = p["dates"][0]
+    d = current_slot(p)
     out = [f'<article><h2>{esc(p["title"])}</h2>',
            f'<p class="m">{esc(p.get("category") or "Autre")} · {esc(p["locality"])} · {esc(when(d))}'
            + (f' à {esc(d["time"])}' if d.get("time") else "") + "</p>"]
@@ -50,9 +50,15 @@ def card(f):
     return "".join(out) + "</article>"
 
 
+def current_slot(p):
+    """Premier créneau pas encore terminé (sinon le premier)."""
+    today = date.today().isoformat()
+    return next((d for d in sorted(p["dates"], key=lambda d: d["start"]) if d["end"] >= today), p["dates"][0])
+
+
 def event_ld(f):
     p, (lon, lat) = f["properties"], f["geometry"]["coordinates"]
-    d = p["dates"][0]
+    d = current_slot(p)
     ld = {"@type": "Event", "name": p["title"], "startDate": d["start"], "endDate": d["end"],
           "eventStatus": "https://schema.org/EventScheduled",
           "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -68,7 +74,7 @@ def event_ld(f):
     return ld
 
 
-def render(path, root, title, description, h1, intro, feats, extra=""):
+def render(path, root, title, description, h1, intro, feats, extra="", map_href=None):
     feats = feats[:MAX_PER_PAGE]
     ld = json.dumps({"@context": "https://schema.org", "@graph": [event_ld(f) for f in feats]}, ensure_ascii=False).replace("</", "<\\/")
     return f"""<!DOCTYPE html>
@@ -80,7 +86,7 @@ def render(path, root, title, description, h1, intro, feats, extra=""):
 h1,h2{{font-family:Georgia,serif}}h2{{font-size:1.1rem;margin:0}}article{{padding:.8rem 0;border-bottom:1px solid #d4d9d0}}
 .m{{color:#4b5b5a;font-size:.9rem;margin:.2rem 0}}a{{color:#1f6f78}}
 .btn{{display:inline-block;padding:.5rem 1rem;background:#1f6f78;color:#fff;border-radius:4px;text-decoration:none}}</style></head>
-<body><p><a class="btn" href="{root}">Voir sur la carte</a></p><h1>{esc(h1)}</h1><p>{esc(intro)}</p>
+<body><p><a class="btn" href="{esc(map_href) if map_href else root}">Voir sur la carte</a></p><h1>{esc(h1)}</h1><p>{esc(intro)}</p>
 {extra}{''.join(card(f) for f in feats)}
 <p><a href="{root}">← Retour à la carte {BRAND}</a> · <a href="{root}mentions.html">Mentions légales</a></p>{ANALYTICS}</body></html>"""
 
@@ -115,7 +121,7 @@ def top_categories(feats, k=3):
     return ", ".join(f"{c} {t.lower()}" for t, c in Counter(f["properties"].get("category") or "Autre" for f in feats).most_common(k))
 
 
-def generate(features, site, indexed=None):
+def generate(features, site, indexed=None, themes=None):
     today = date.today()
     pub = [f for f in features if indexed is None or f["properties"].get("region") in indexed]
     for folder in ("commune", "region", "departement"):
@@ -134,7 +140,7 @@ def generate(features, site, indexed=None):
             names[k][p["locality"]] += 1
     homonyms = Counter(k for k, _ in groups)
 
-    urls, links, n_communes, commune_pages = [f"{SITE_URL}/", f"{SITE_URL}/mentions.html"], [], 0, []
+    urls, links, n_communes, commune_pages = [f"{SITE_URL}/", f"{SITE_URL}/mentions.html"] + list((themes or {}).get("urls", [])), [], 0, []
     for (k, dep), feats in sorted(groups.items()):
         if len(feats) < MIN_EVENTS:
             continue
@@ -218,12 +224,13 @@ def generate(features, site, indexed=None):
     if index.exists() and (links or week_links):
         hubs = [f'<a href="region/{r["slug"]}.html">{esc(r["region"])}</a>' for r in reg_pages] + \
                [f'<a href="departement/{d["slug"]}.html">{esc(d["label"])}</a>' for d in dep_pages]
+        featured = ("<strong>À la une :</strong> " + " · ".join(themes["links"]) + "<br>") if themes and themes.get("links") else ""
         block = ('<!--COMMUNES--><details id="communes-seo"><summary>Parcourir par région, département ou commune</summary><p>'
-                 + " · ".join(hubs + week_links + links) + "</p></details><!--/COMMUNES-->")
+                 + featured + " · ".join(hubs + week_links + links) + "</p></details><!--/COMMUNES-->")
         text = re.sub(r"<!--COMMUNES-->.*?<!--/COMMUNES-->", lambda m: block, index.read_text(encoding="utf-8"), flags=re.S)
         index.write_text(text, encoding="utf-8")
 
     sitemap = "".join(f"<url><loc>{u}</loc><lastmod>{today.isoformat()}</lastmod></url>" for u in urls)
     (site / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
                                       + sitemap + "</urlset>", encoding="utf-8")
-    return {"regions": len(reg_pages), "departements": len(dep_pages), "communes": n_communes, "week_end": len(week_links), "urls_sitemap": len(urls)}
+    return {"themes": len((themes or {}).get("links", [])), "regions": len(reg_pages), "departements": len(dep_pages), "communes": n_communes, "week_end": len(week_links), "urls_sitemap": len(urls)}

@@ -208,9 +208,18 @@ def main():
         OUTPUT.unlink(missing_ok=True)
         print("Fichier de secours events.geojson non produit (trop d'événements).")
 
+    themes_info = None
+    if supabase:
+        try:
+            import themes
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=STALE_DAYS)).isoformat()
+            themes_info = themes.generate(*supabase, date.today(), cutoff, config.ROOT / "site", to_feature)
+            print(f"Pages de thèmes : {themes_info['counts'] or 'aucune (pas assez d événements)'}")
+        except Exception as error:  # ne bloque jamais la collecte
+            print(f"ATTENTION : pages de thèmes non générées ({type(error).__name__} : {error})")
     try:
         import pages
-        print(f"Pages de référencement : {pages.generate(features, config.ROOT / 'site', cfg['indexed_regions'])}")
+        print(f"Pages de référencement : {pages.generate(features, config.ROOT / 'site', cfg['indexed_regions'], themes_info)}")
     except Exception as error:  # ne bloque jamais la collecte
         print(f"ATTENTION : pages de référencement non générées ({type(error).__name__} : {error})")
 
