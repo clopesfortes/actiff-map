@@ -839,7 +839,7 @@ async function applyHash() {
   if (me_) return openEvent(decodeURIComponent(me_[1]));
   const mr = location.hash.match(/^#r=([^&]+)/);
   if (mr) { const name = Object.keys(REGION_VIEW).find(r => slug(r) === decodeURIComponent(mr[1])); if (name) { flyRegion(name); return true; } }
-  const m = location.hash.match(/^#c=(.+)$/); if (!m) return false;
+  const m = location.hash.match(/^#c=([^&]+)/); if (!m) return false;
   const k = decodeURIComponent(m[1]).replace(/-/g, " ");
   try {
     const rows = await rpc("search_communes", {q: k});
