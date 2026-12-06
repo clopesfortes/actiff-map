@@ -36,6 +36,10 @@ body{display:flex;flex-direction:column;font:16px/1.45 system-ui,sans-serif;colo
 header{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;padding:.6rem 1rem;background:var(--tuffeau);border-bottom:2px solid var(--loire)}
 h1{margin:0;font:700 1.3rem Georgia,serif}
 .filters{display:flex;flex-wrap:wrap;gap:.4rem;margin-left:auto}
+.dates{display:flex;gap:.4rem;align-items:center}
+.dates[hidden]{display:none}
+.dates label{display:flex;align-items:center;gap:.3rem;font-size:.9rem}
+.dates input{min-width:0;flex:1;padding:.3rem .4rem}
 input,select,button.near{font:inherit;padding:.4rem .6rem;border:1px solid #8a9a9a;border-radius:4px;background:#fff;color:var(--ink)}
 button.near{background:var(--loire);color:#fff;border-color:var(--loire);cursor:pointer}
 :focus-visible{outline:3px solid var(--loire);outline-offset:1px}
@@ -201,9 +205,12 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
       <option value="all">Toutes les dates</option>
       <option value="today">Aujourd’hui</option>
       <option value="weekend">Ce week-end</option>
-      <option value="7">7 prochains jours</option>
-      <option value="30">30 prochains jours</option>
+      <option value="custom">Choisir des dates…</option>
     </select>
+    <div class="dates" id="dates" hidden>
+      <label>Du <input type="date" id="d1" aria-label="Date de début"></label>
+      <label>au <input type="date" id="d2" aria-label="Date de fin (facultatif)"></label>
+    </div>
     <select id="cat" aria-label="Catégorie"><option value="">Toutes catégories</option></select>
     <button class="near" id="near" type="button">Autour de moi</button>
     <button class="near" id="add" type="button">Proposer un événement</button>
@@ -442,8 +449,26 @@ $("region").addEventListener("change", () => { const v = $("region").value; if (
 
 CATS.forEach(c => { const o = document.createElement("option"); o.value = c; o.textContent = c; $("cat").appendChild(o); });
 
+// État de la période : "all", "today", "weekend" ou "c:AAAA-MM-JJ:AAAA-MM-JJ" (dates choisies)
+function periodState() {
+  if ($("period").value !== "custom") return $("period").value;
+  const d1 = $("d1").value, d2 = $("d2").value || d1;
+  return d1 ? `c:${d1}:${d2}` : "all";
+}
+function fixDates(changed) {   // dates passées ramenées à aujourd'hui, « au » jamais avant « du », max. un an
+  const t = iso(new Date()), mx = iso(new Date(Date.now() + 365 * 864e5));
+  for (const id of ["d1", "d2"]) { const e = $(id); e.min = t; e.max = mx; if (e.value && e.value < t) e.value = t; if (e.value && e.value > mx) e.value = mx; }
+  if ($("d1").value && $("d2").value && $("d2").value < $("d1").value) { if (changed === "d1") $("d2").value = $("d1").value; else $("d1").value = $("d2").value; }
+}
+function showDates() { $("dates").hidden = $("period").value !== "custom"; }
+function periodLabel() {
+  const st = periodState();
+  if (st.startsWith("c:")) { const [, a, b] = st.split(":"); return a === b ? "le " + fmt(a) : `du ${fmt(a)} au ${fmt(b)}`; }
+  return $("period").selectedOptions[0].textContent.toLowerCase();
+}
 function range(period) {
   const now = new Date(), from = new Date(now), to = new Date(now);
+  if (period.startsWith("c:")) { const [, a, b] = period.split(":"); return [a, b]; }
   if (period === "today") return [iso(from), iso(to)];
   if (period === "weekend") {
     const day = now.getDay();
@@ -451,7 +476,6 @@ function range(period) {
     from.setDate(now.getDate() + (6 - day)); to.setTime(from.getTime()); to.setDate(from.getDate() + 1);
     return [iso(from), iso(to)];
   }
-  if (period === "7" || period === "30") { to.setDate(now.getDate() + Number(period)); return [iso(from), iso(to)]; }
   return null;
 }
 // Date à montrer pour un événement : celle qui correspond à la période choisie (ou la prochaine à venir)
@@ -566,9 +590,9 @@ async function fetchZone(force) {
     return;
   }
   if (map.hasLayer(regionLayer)) map.removeLayer(regionLayer);
-  const key = $("period").value + "|" + $("cat").value, view = map.getBounds();
+  const key = periodState() + "|" + $("cat").value, view = map.getBounds();
   if (!force && loaded && loaded.key === key && !loaded.capped && loaded.bounds.contains(view)) { renderList(); return; }
-  const b = view.pad(0.25), id = ++reqId, r = range($("period").value);
+  const b = view.pad(0.25), id = ++reqId, r = range(periodState());
   const seen = encodeURIComponent(new Date(Date.now() - STALE_DAYS * 864e5).toISOString());
   let q = `events?select=id,title,locality,lat,lon,dates,description,image,url,category,source` +
     `&lat=gte.${b.getSouth()}&lat=lte.${b.getNorth()}&lon=gte.${b.getWest()}&lon=lte.${b.getEast()}` +
@@ -603,7 +627,7 @@ async function fetchZone(force) {
 
 function render() {
   const todayIso = iso(new Date());
-  const q = norm($("q").value.trim()), r = range($("period").value), cat = $("cat").value, radius = Number($("radius").value);
+  const q = norm($("q").value.trim()), r = range(periodState()), cat = $("cat").value, radius = Number($("radius").value);
   items = [];
   for (const f of features) {
     const p = f.properties, [lon, lat] = f.geometry.coordinates;
@@ -746,11 +770,14 @@ const VIEW_KEY = "actiff_view";
 let interacted = false;
 function saveView() {
   if (!interacted || me) return;      // la position GPS n'est jamais enregistrée
-  try { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({lat: +c.lat.toFixed(4), lng: +c.lng.toFixed(4), z: map.getZoom(), p: $("period").value, c: $("cat").value})); } catch (_) {}
+  try { const c = map.getCenter(); localStorage.setItem(VIEW_KEY, JSON.stringify({lat: +c.lat.toFixed(4), lng: +c.lng.toFixed(4), z: map.getZoom(), p: periodState(), c: $("cat").value})); } catch (_) {}
 }
 function applyView(v) {
   if (!v || !isFinite(v.lat) || !isFinite(v.lng) || !isFinite(v.z)) return false;
-  if ([...$("period").options].some(o => o.value === v.p)) $("period").value = v.p;
+  if (/^c:\d{4}-\d\d-\d\d:\d{4}-\d\d-\d\d$/.test(v.p)) { const [, a, b] = v.p.split(":"); $("period").value = "custom"; $("d1").value = a; $("d2").value = b; fixDates("d1"); }
+  else if ([...$("period").options].some(o => o.value === v.p && o.value !== "custom")) $("period").value = v.p;
+  else $("period").value = "all";
+  showDates();
   if (!v.c || CATS.includes(v.c)) $("cat").value = v.c || "";
   map.setView([v.lat, v.lng], Math.max(map.getMinZoom(), Math.min(18, Math.round(v.z))), {animate: false});
   return true;
@@ -758,16 +785,16 @@ function applyView(v) {
 function readView() { try { return JSON.parse(localStorage.getItem(VIEW_KEY)); } catch (_) { return null; } }
 function viewLink() {
   const c = map.getCenter();
-  return location.origin + location.pathname + `#v=${c.lat.toFixed(3)},${c.lng.toFixed(3)},${map.getZoom()},${$("period").value},${encodeURIComponent($("cat").value)}`;
+  return location.origin + location.pathname + `#v=${c.lat.toFixed(3)},${c.lng.toFixed(3)},${map.getZoom()},${periodState()},${encodeURIComponent($("cat").value)}`;
 }
 function parseView(t) { const a = decodeURIComponent(t).split(","); return {lat: parseFloat(a[0]), lng: parseFloat(a[1]), z: parseInt(a[2], 10), p: a[3] || "all", c: a[4] || ""}; }
 ["pointerdown", "wheel", "keydown"].forEach(n => map.getContainer().addEventListener(n, () => { interacted = true; }, {passive: true}));
 map.on("moveend", () => saveView());
-["period", "cat"].forEach(id => $(id).addEventListener("change", () => { interacted = true; saveView(); }));
+["period", "cat", "d1", "d2"].forEach(id => $(id).addEventListener("change", () => { interacted = true; saveView(); }));
 $("shareview").innerHTML = SHARE_ICON;
 $("shareview").addEventListener("click", async ev => {
   ev.stopPropagation();
-  const b = ev.currentTarget, link = viewLink(), per = $("period").selectedOptions[0].textContent.toLowerCase(), cat = $("cat").value;
+  const b = ev.currentTarget, link = viewLink(), per = periodLabel(), cat = $("cat").value;
   const text = `Événements ${cat ? "« " + cat + " » " : ""}(${per}) sur ACTIFF, la carte des événements en France.`;
   try {
     if (navigator.share) { await navigator.share({title: "ACTIFF", text, url: link}); return; }
@@ -867,7 +894,13 @@ document.addEventListener("click", async ev => {
   try { await post({action: "report", event_id: b.dataset.id}); b.textContent = "Merci, signalé"; }
   catch (_) { b.textContent = "Échec, réessayez"; b.disabled = false; }
 });
-["period", "cat", "radius"].forEach(id => $(id).addEventListener("change", () => (id === "radius" ? render() : fetchZone(true))));
+$("period").addEventListener("change", () => {
+  if ($("period").value === "custom" && !$("d1").value) { $("d1").value = iso(new Date()); }
+  fixDates("d1"); showDates();
+});
+["d1", "d2"].forEach(id => $(id).addEventListener("change", () => fixDates(id)));
+["period", "cat", "radius", "d1", "d2"].forEach(id => $(id).addEventListener("change", () => (id === "radius" ? render() : (fetchZone(true), saveView()))));
+fixDates("d1");
 
 // --- Fenêtre d'accueil : une seule fois, fermable facilement, rouvrable via « À propos » ---
 const welcome = $("welcome");
