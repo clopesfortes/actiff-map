@@ -661,6 +661,7 @@ function ctxHtml() {
   let actions = "";
   if (place) actions += `<button type="button" class="chip" data-act="commune">Voir toute la commune (${items.filter(x => norm(x.p.locality) === scope.key).length})</button>`;
   if (scope.type !== "view") actions += `<button type="button" class="chip" data-act="back">← Retour à la zone visible</button>`;
+  if (!fav && $("q").value.trim() && scope.type === "view") actions += `<button type="button" class="chip" data-act="clearq">✕ Recherche : ${esc($("q").value.trim())}</button>`;
   if (!fav && nf) actions += `<button type="button" class="chip" data-act="favs">★ Mes favoris (${nf})</button>`;
   return `<div class="crumb">${crumbs.join(" › ")}</div>` + (actions ? `<div class="chips">${actions}</div>` : "");
 }
@@ -696,6 +697,7 @@ function renderList() {
 
 $("ctx").addEventListener("click", ev => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
+  if (b.dataset.act === "clearq") { $("q").value = ""; render(); return; }
   if (b.dataset.act === "favs") { scope = {type: "fav"}; commune = null; map.closePopup(); renderList(); $("side").scrollTop = 0; return; }
   if (b.dataset.act === "commune") {
     const it = items.find(x => norm(x.p.locality) === scope.key);
@@ -829,11 +831,13 @@ async function openEvent(id) {
   } catch (_) { return false; }
 }
 async function applyHash() {
+  const mq = location.hash.match(/[#&]q=([^&]*)/);        // ex. #r=bretagne&q=marché de noël (pages thèmes)
+  if (mq) { try { $("q").value = decodeURIComponent(mq[1]); } catch (_) {} }
   const mv = location.hash.match(/^#v=(.+)$/);
   if (mv) { const v = parseView(mv[1]); if (applyView(v)) { fetchZone(true); return true; } }
   const me_ = location.hash.match(/^#e=(.+)$/);
   if (me_) return openEvent(decodeURIComponent(me_[1]));
-  const mr = location.hash.match(/^#r=(.+)$/);
+  const mr = location.hash.match(/^#r=([^&]+)/);
   if (mr) { const name = Object.keys(REGION_VIEW).find(r => slug(r) === decodeURIComponent(mr[1])); if (name) { flyRegion(name); return true; } }
   const m = location.hash.match(/^#c=(.+)$/); if (!m) return false;
   const k = decodeURIComponent(m[1]).replace(/-/g, " ");
