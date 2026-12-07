@@ -1,0 +1,386 @@
+/* ==========================================================================
+   FEUILLE DE STYLE : PAGE « À PROPOS / POURQUOI ACTIFF ? »
+   Pour changer une couleur, modifiez-la UNIQUEMENT dans le bloc « COULEURS »
+   juste en dessous : elle change partout dans la page.
+   ========================================================================== */
+
+
+/* ==========================================================================
+   COULEURS (reprises de l'identité d'ACTIFF)
+   ========================================================================== */
+:root {
+  --ink:          #1d2b2a;   /* texte principal */
+  --ink-doux:     #4b5b5a;   /* texte secondaire (légendes, petites phrases) */
+  --paper:        #f6f8f5;   /* fond clair de la page */
+  --blanc:        #ffffff;   /* fond des cartes et des sections blanches */
+  --loire:        #1f6f78;   /* couleur principale : boutons, liens, titres de cartes */
+  --loire-fonce:  #164f56;   /* survol des boutons */
+  --loire-pale:   #e4f0f1;   /* fond des pastilles et des pictogrammes */
+  --tuffeau:      #e9e2cf;   /* beige de la région, fond de section décoratif */
+  --ligne:        #d4d9d0;   /* fins traits de séparation */
+  --pied:         #14292b;   /* fond sombre du pied de page */
+  --pied-texte:   #d7e3e2;   /* texte du pied de page */
+  --pied-titre:   #ffffff;   /* titres du pied de page */
+  --focus:        #1f6f78;   /* contour visible quand on navigue au clavier */
+}
+
+
+/* ==========================================================================
+   POLICES (hébergées sur ce site : aucun service externe)
+   Lora : titres. Inter : textes et boutons.
+   ========================================================================== */
+@font-face {
+  font-family: "Lora";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/lora-latin-600-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Lora";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("fonts/lora-latin-700-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("fonts/inter-latin-400-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("fonts/inter-latin-600-normal.woff2") format("woff2");
+}
+
+
+/* ==========================================================================
+   BASE
+   ========================================================================== */
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.65;
+  color: var(--ink);
+  background: var(--paper);
+  /* place pour la barre d'actions fixe sur téléphone (voir plus bas) */
+  padding-bottom: 4.5rem;
+}
+
+h1, h2, h3 {
+  font-family: "Lora", Georgia, serif;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0 0 .6rem;
+}
+h1 { font-size: clamp(2rem, 6vw, 3rem); }
+h2 { font-size: clamp(1.5rem, 4vw, 2rem); }
+h3 { font-size: 1.15rem; font-weight: 600; }
+
+p { margin: 0 0 1rem; }
+
+a { color: var(--loire); }
+
+img { max-width: 100%; }
+
+/* contour bien visible pour la navigation au clavier */
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* lien « Aller au contenu » : invisible sauf quand on appuie sur Tab */
+.skip-link {
+  position: absolute;
+  left: .5rem;
+  top: -4rem;
+  z-index: 100;
+  padding: .6rem 1rem;
+  background: var(--loire);
+  color: var(--blanc);
+  border-radius: 6px;
+}
+.skip-link:focus { top: .5rem; }
+
+/* conteneur centré : toutes les sections l'utilisent */
+.wrap {
+  width: 100%;
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+
+/* ==========================================================================
+   BOUTONS
+   ========================================================================== */
+.btn {
+  display: inline-block;
+  padding: .75rem 1.4rem;
+  border: 2px solid var(--loire);
+  border-radius: 999px;
+  background: var(--loire);
+  color: var(--blanc);
+  font: 600 1rem/1.2 "Inter", system-ui, sans-serif;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .2s, color .2s;
+}
+.btn:hover { background: var(--loire-fonce); border-color: var(--loire-fonce); }
+
+/* bouton « contour » : fond transparent */
+.btn--contour { background: transparent; color: var(--loire); }
+.btn--contour:hover { background: var(--loire-pale); color: var(--loire-fonce); }
+
+/* bouton blanc : utilisé sur le bandeau coloré */
+.btn--blanc { background: var(--blanc); border-color: var(--blanc); color: var(--loire-fonce); }
+.btn--blanc:hover { background: var(--loire-pale); border-color: var(--loire-pale); }
+
+
+/* ==========================================================================
+   MENU DU HAUT (reste visible quand on fait défiler)
+   ========================================================================== */
+.menu {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(255, 255, 255, .95);
+  border-bottom: 1px solid var(--ligne);
+}
+.menu__barre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+}
+.menu__nom {
+  font: 700 1.35rem/1 "Lora", Georgia, serif;
+  color: var(--ink);
+  text-decoration: none;
+}
+.menu__liens {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+.menu__liens a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .95rem; }
+.menu__liens a:hover { color: var(--loire); text-decoration: underline; }
+.menu__liens .btn { color: var(--blanc); padding: .5rem 1.1rem; font-size: .95rem; }
+.menu__liens .btn:hover { color: var(--blanc); text-decoration: none; }
+
+/* sur petit écran : on garde seulement le bouton « Voir la carte » */
+@media (max-width: 40rem) {
+  .menu__lien-secondaire { display: none; }
+}
+
+
+/* ==========================================================================
+   SECTIONS : des bandes de fond qui alternent
+   ========================================================================== */
+.bande { padding: 3.5rem 0; }
+.bande--blanc   { background: var(--blanc); }
+.bande--paper   { background: var(--paper); }
+.bande--tuffeau { background: var(--tuffeau); }
+
+/* chaque lien du menu arrive sous le menu fixe, sans être caché derrière lui */
+[id] { scroll-margin-top: 4.5rem; }
+
+.bande__intro { max-width: 40rem; margin-bottom: 2rem; }
+.bande__intro p { color: var(--ink-doux); }
+.bande__note { margin-top: 1.5rem; }
+
+
+/* ==========================================================================
+   HAUT DE PAGE (dégradé, étiquette, titre, introduction, boutons, pastilles)
+   ========================================================================== */
+.hero {
+  padding: 4rem 0 3rem;
+  background: linear-gradient(180deg, var(--loire-pale) 0%, var(--paper) 100%);
+}
+.hero__etiquette {
+  display: inline-block;
+  margin-bottom: 1rem;
+  padding: .3rem .9rem;
+  border-radius: 999px;
+  background: var(--blanc);
+  border: 1px solid var(--ligne);
+  color: var(--loire-fonce);
+  font-size: .85rem;
+  font-weight: 600;
+}
+.hero__intro { max-width: 40rem; font-size: 1.15rem; color: var(--ink-doux); }
+.hero__boutons { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.5rem 0; }
+
+/* ligne de pastilles cochées */
+.pastilles { display: flex; flex-wrap: wrap; gap: .6rem; padding: 0; margin: 0; list-style: none; }
+.pastilles li {
+  padding: .35rem .9rem .35rem .8rem;
+  border-radius: 999px;
+  background: var(--blanc);
+  border: 1px solid var(--ligne);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.pastilles li::before { content: "\2713"; margin-right: .45rem; color: var(--loire); }
+
+
+/* ==========================================================================
+   CARTES (bords arrondis, ombre légère)
+   ========================================================================== */
+.cartes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 1.25rem;
+}
+.carte {
+  padding: 1.5rem;
+  background: var(--blanc);
+  border: 1px solid var(--ligne);
+  border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(20, 41, 43, .07);
+}
+.carte p:last-child { margin-bottom: 0; }
+
+/* rond numéroté des étapes 1, 2, 3 */
+.carte__numero {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-bottom: 1rem;
+  border-radius: 50%;
+  background: var(--loire);
+  color: var(--blanc);
+  font: 700 1.2rem/1 "Lora", Georgia, serif;
+}
+
+/* texte de lecture confortable (histoire du projet) */
+.texte { max-width: 42rem; }
+
+
+/* ==========================================================================
+   QUESTIONS FRÉQUENTES (accordéon)
+   ========================================================================== */
+.faq { max-width: 44rem; }
+.faq__question {
+  margin-bottom: .75rem;
+  background: var(--blanc);
+  border: 1px solid var(--ligne);
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(20, 41, 43, .05);
+}
+.faq__question summary {
+  position: relative;
+  padding: 1rem 3rem 1rem 1.25rem;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;                 /* retire la flèche par défaut */
+}
+.faq__question summary::-webkit-details-marker { display: none; }
+.faq__question summary::after {     /* le « + » qui devient « − » */
+  content: "+";
+  position: absolute;
+  right: 1.25rem;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 1.4rem;
+  color: var(--loire);
+}
+.faq__question[open] summary::after { content: "\2212"; }
+.faq__reponse { padding: 0 1.25rem 1rem; color: var(--ink-doux); }
+.faq__reponse p:last-child { margin-bottom: 0; }
+
+
+/* ==========================================================================
+   BANDEAU COLORÉ D'APPEL À L'ACTION
+   ========================================================================== */
+.appel {
+  padding: 3.5rem 0;
+  background: var(--loire);
+  color: var(--blanc);
+  text-align: center;
+}
+.appel h2 { color: var(--blanc); }
+.appel p { max-width: 36rem; margin: 0 auto 1.5rem; color: var(--blanc); }
+.appel__boutons { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.appel .btn--contour { border-color: var(--blanc); color: var(--blanc); }
+.appel .btn--contour:hover { background: rgba(255, 255, 255, .15); color: var(--blanc); }
+.appel :focus-visible { outline-color: var(--blanc); }
+
+
+/* ==========================================================================
+   PIED DE PAGE SOMBRE EN COLONNES
+   ========================================================================== */
+.pied {
+  padding: 3rem 0 2rem;
+  background: var(--pied);
+  color: var(--pied-texte);
+  font-size: .95rem;
+}
+.pied a { color: var(--pied-texte); }
+.pied a:hover { color: var(--pied-titre); }
+.pied :focus-visible { outline-color: var(--pied-titre); }
+.pied__colonnes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+.pied h3 { color: var(--pied-titre); font-size: 1rem; }
+.pied ul { padding: 0; margin: 0; list-style: none; }
+.pied li { margin-bottom: .4rem; }
+.pied__bas {
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(255, 255, 255, .15);
+  font-size: .85rem;
+}
+
+
+/* ==========================================================================
+   BARRE D'ACTIONS FIXE (téléphone seulement)
+   ========================================================================== */
+.barre-mobile {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: none;
+  gap: .6rem;
+  padding: .6rem .75rem calc(.6rem + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, .97);
+  border-top: 1px solid var(--ligne);
+  box-shadow: 0 -2px 10px rgba(20, 41, 43, .1);
+}
+.barre-mobile .btn { flex: 1; padding: .7rem .5rem; text-align: center; font-size: .95rem; }
+
+@media (max-width: 48rem) {
+  .barre-mobile { display: flex; }
+}
+@media (min-width: 48.01rem) {
+  body { padding-bottom: 0; }
+}
+
+
+/* ==========================================================================
+   ACCESSIBILITÉ : pas d'animation si l'utilisateur les a réduites
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

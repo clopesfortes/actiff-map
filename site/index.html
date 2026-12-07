@@ -227,7 +227,7 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
 <footer id="foot">
   <p id="about">ACTIFF recense les événements à venir partout en France (marchés, concerts, spectacles, fêtes, sorties) à partir des données ouvertes DATAtourisme et OpenAgenda, et des propositions des visiteurs. Choisissez une région sur la carte ou cherchez une commune.</p>
   Données : DATAtourisme et <a href="https://openagenda.com/">OpenAgenda</a>, <a href="https://www.etalab.gouv.fr/licence-ouverte-open-licence/">Licence Ouverte</a>.
-  Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a> · <a href="#" id="about-link">À propos</a>
+  Fond de carte © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. <span id="updated"></span> <a href="mentions.html">Mentions légales et contact</a> · <a href="a-propos.html">À propos</a>
   <!--COMMUNES--><!--/COMMUNES-->
 </footer>
 <dialog id="dlg">
@@ -270,6 +270,7 @@ header>#deco{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:
       <li>Filtrez par date ou par catégorie.</li>
       <li>Un événement manque ? Ajoutez-le en 1 minute avec « Proposer un événement ».</li>
     </ul>
+    <p><a href="a-propos.html">Pourquoi ACTIFF ? Découvrir le projet</a></p>
     <button type="button" class="near go" id="w-go">Voir la carte</button>
   </div>
 </dialog>
@@ -831,6 +832,11 @@ async function openEvent(id) {
   } catch (_) { return false; }
 }
 async function applyHash() {
+  if (location.hash === "#proposer") {           // lien « Proposer un événement » de la page À propos
+    history.replaceState(null, "", location.pathname + location.search);
+    $("add").click();
+    return false;
+  }
   const mq = location.hash.match(/[#&]q=([^&]*)/);        // ex. #r=bretagne&q=marché de noël (pages thèmes)
   if (mq) { try { $("q").value = decodeURIComponent(mq[1]); } catch (_) {} }
   const mv = location.hash.match(/^#v=(.+)$/);
@@ -920,8 +926,7 @@ $("w-x").addEventListener("click", closeWelcome);
 welcome.addEventListener("click", ev => { if (ev.target === welcome) closeWelcome(); });
 welcome.addEventListener("cancel", rememberWelcome);
 document.addEventListener("keydown", ev => { if (ev.key === "Escape" && welcome.open) closeWelcome(); });
-$("about-link").addEventListener("click", ev => { ev.preventDefault(); openWelcome(); });
-try { if (!localStorage.getItem("actiff_welcome")) openWelcome(); } catch (_) { openWelcome(); }
+try { if (!localStorage.getItem("actiff_welcome") && location.hash !== "#proposer") openWelcome(); } catch (_) { if (location.hash !== "#proposer") openWelcome(); }
 
 // --- Bouton « Installer l'application » ---
 const installBtn = $("install"), helpDlg = $("installhelp");
